@@ -326,7 +326,17 @@ body {
 #wordError.selection-info{color:#647a61}
 .experience-dialog[data-view="words"] .confirm-button{font-size:.875rem}
 .experience-dialog[data-view="words"] .confirm-button:after,
-.experience-dialog[data-view="preview"] .confirm-button:after{content:none}
+.experience-dialog[data-view="preview"] .confirm-button:after,
+.experience-dialog[data-view="outro"] .confirm-button:after{content:none}
+
+#departureFade {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
 @media(max-width:700px){#wordChoices{font-size:1.125rem;padding:13px 12px;max-height:35vh}}
 
 /* Scene and page indicators have been removed from the experience. */

@@ -17,6 +17,8 @@ let currentSpeed = 0;
 const acceleration = 0.08;
 const maxSpeed = 6;
 const deceleration = 0.12;
+const departureAcceleration = 0.20;
+const departureMaxSpeed = 12;
 const heldDriveKeys = new Set();
 // ===== 背景の速度設定（線路の移動量＝1を基準にした倍率） =====
 // 【通常走行】空・近景・線路＝1、遠景＝0.6。
@@ -321,7 +323,7 @@ const sceneLayers = {
 
 // 表示サイズはレイアウト計測時に更新。移動倍率には画面高を掛けない。
 // 寸法取得は初期化・画像読み込み後・リサイズ時だけ行う。
-const layout = { width: 1, height: 1, trainRight: 0, engineX: 0,
+const layout = { width: 1, height: 1, trainLeft: 0, trainRight: 0, engineX: 0,
   engineY: 0, engineWidth: 0, engineHeight: 0, railTop: 0, canvasTop: 0 };
 let layoutDirty = true;
 let backgroundDirty = true;
@@ -353,6 +355,7 @@ function measureLayout() {
   const smokeRect = smokeLayer.getBoundingClientRect();
   layout.width = Math.max(1, worldRect.width);
   layout.height = Math.max(1, worldRect.height);
+  layout.trainLeft = trainRect.left - worldRect.left - trainX;
   layout.trainRight = trainRect.right - railRect.left - trainX;
   layout.engineX = engineRect.left - smokeRect.left - trainX;
   layout.engineY = engineRect.top - smokeRect.top - (engine.bounceY || 0);
@@ -644,8 +647,18 @@ function updateBackground() {
 // 13. 列車の移動
 function updateTrain(dt = 1) {
   const phase = window.MemoRailExperience?.phase;
+  if (phase === "departing") {
+    // 夜景と線路のスクロール座標を固定し、列車だけを右へ進める。
+    currentSpeed = Math.min(departureMaxSpeed, currentSpeed + departureAcceleration * dt);
+    trainX += currentSpeed * dt;
+    train.style.setProperty("--train-x", `${trainX}px`);
+    return;
+  }
   // A displayed screen is always stationary. Braking happens before it opens.
-  if (phase === "start" || phase === "panel") { currentSpeed = 0; return; }
+  if (phase === "start" || phase === "panel" || phase === "returning") {
+    currentSpeed = 0;
+    return;
+  }
   const direction = movementEnabled && (!phase || phase === "travel")
     ? Number(heldDriveKeys.has("KeyD")) - Number(heldDriveKeys.has("KeyA"))
     : 0;
@@ -690,6 +703,10 @@ function animate(now) {
   spawnNewSleepers(now);
   updateSleepers(now);
   updateParticles(dt);
+  // 4両目の客車の最後尾が右端を抜けたら、画面全体を白くする。
+  if (window.MemoRailExperience?.phase === "departing" && layout.trainLeft + trainX >= layout.width) {
+    window.MemoRailExperience.finishDeparture();
+  }
   updateJourneyUI(now);
 
   requestAnimationFrame(animate);
@@ -1066,7 +1083,8 @@ function engineSnapshot() {
   const pageFile = completed ? SCENE_IMAGES.routes[completed-1].destination.platform : SCENE_IMAGES.initial.platform;
   const pageOrigin = completed ? sceneHistory[completed-1].plans.platform.bridgeEndScroll : 0;
   const pageWidth = imageWidth(pageFile, platform);
-  return {ready:loadingFinished, worldX, height:layout.height, width:layout.width, speed:currentSpeed,brakingDistance:Math.max(0,currentSpeed)**2/(2*deceleration),motion:currentSpeed===0?"stopped":movementEnabled?"running":"braking",
+  const running = movementEnabled || window.MemoRailExperience?.phase === "departing";
+  return {ready:loadingFinished, worldX, height:layout.height, width:layout.width, speed:currentSpeed,brakingDistance:Math.max(0,currentSpeed)**2/(2*deceleration),motion:currentSpeed===0?"stopped":running?"running":"braking",
     oddPage:{number:completed*2+1,origin:pageOrigin,width:pageWidth,progress:pageWidth?((worldX-pageOrigin)%pageWidth+pageWidth)%pageWidth/pageWidth:0},
     scene:completed, requestedScene:sceneHistory.length, inTransit:!!last && worldX < last.bridgeEndWorldX,
     arrivalWorld:completed ? sceneHistory[completed-1].bridgeEndWorldX : 0,

@@ -3,6 +3,7 @@
   const engine=window.MemoRailEngine, config=window.MEMORAIL_JOURNEY, words=window.MemoRailWords;
   const world=document.getElementById('world'), startScreen=document.getElementById('startScreen'), startButton=document.getElementById('startButton');
   const dialog=document.getElementById('experienceDialog'), content=document.getElementById('experienceContent');
+  const departureFade=document.getElementById('departureFade');
   const flow=config.steps;
   const {MIN_SELECTED_WORDS,MAX_SELECTED_WORDS}=words;
   const wordSelectionRange=`${MIN_SELECTED_WORDS}〜${MAX_SELECTED_WORDS}個`;
@@ -32,6 +33,18 @@
   function closeDialog(){if(dialog.open)dialog.close();currentView='';renderId++;}
   function start(){if(phase!=='start'||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());setPhase('travel');}
   function reset(){closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;setPhase('start');startButton.focus({preventScroll:true});}
+  async function finishDeparture() {
+    setPhase('returning');
+    const cover=departureFade.animate(
+      [{opacity:0},{opacity:1}],{duration:480,easing:'ease-in-out',fill:'forwards'}
+    );
+    await cover.finished;
+    if(phase==='returning'){
+      reset();
+      departureFade.animate([{opacity:1},{opacity:0}],{duration:650,easing:'ease-in-out'});
+    }
+    cover.cancel();
+  }
   function next(){closeDialog();editTrail=[];stopTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());setPhase('travel');engine.resume();}
   function confirm(){
     if(currentView==='memory'){
@@ -45,7 +58,12 @@
     }
     if(currentView==='words'&&(analysis.status!=='ready'||!words.validSelection(tokens,selected)))return;
     if(editTrail.length){renderView(editTrail.pop(),flow[index]);return;}
-    if(currentView==='outro'){reset();return;}next();
+    if(currentView==='outro'){
+      closeDialog();
+      setPhase('departing');
+      return;
+    }
+    next();
   }
   function edit(view){editTrail.push(currentView);renderView(view,flow[index]);}
   function renderView(view,step){
@@ -61,7 +79,7 @@
     heading.hidden=!title;
     description.textContent=subtitle;
     description.hidden=!subtitle;
-    document.getElementById('experienceConfirm').textContent=view==='outro'?'スタート画面に戻る':editTrail.length&&!isInputView?'変更を反映する':viewStep.confirmLabel||'次へ進む';
+    document.getElementById('experienceConfirm').textContent=editTrail.length&&!isInputView?'変更を反映する':viewStep.confirmLabel||'次へ進む';
     document.getElementById('experienceConfirm').addEventListener('click',confirm);
     document.getElementById('dialogRestart')?.addEventListener('click',reset);
     dialog.dataset.view=view;
@@ -266,6 +284,6 @@
   document.getElementById('resetButton').addEventListener('click',reset);
   document.getElementById('logo').addEventListener('click',event=>{event.preventDefault();reset();});
   dialog.addEventListener('cancel',event=>event.preventDefault());
-  window.MemoRailExperience=Object.freeze({get phase(){return phase;},start,reset,update});
+  window.MemoRailExperience=Object.freeze({get phase(){return phase;},start,reset,update,finishDeparture});
   setPhase('start');
 })();
