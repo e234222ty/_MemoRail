@@ -5,7 +5,7 @@
 <meta name="description" content="MemoRail">
 <meta name="theme-color" content="#edece2"><title>MemoRail</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232b3f4a'/%3E%3Ctext x='7' y='29' font-size='29' fill='%23f1d49c'%3EM%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="index.css?v=departure-3"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=departure-3" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=departure-3" defer></script>
+<link rel="stylesheet" href="index.css?v=start-silhouettes-1"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=departure-3" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=departure-3" defer></script><script src="start-silhouettes.js" defer></script>
 </head>
 <body>
 <main class="at-start" id="world" aria-label="MemoRail 時をめぐる列車の旅">
@@ -20,6 +20,10 @@
   <div class="header-actions"><button id="resetButton" class="icon-button" aria-label="最初からやり直す" title="最初から">↺</button></div>
  </header>
  <section id="startScreen" class="start-screen" aria-label="MemoRail スタート画面">
+  <div class="start-silhouettes" aria-hidden="true">
+   <img class="start-silhouette" alt="" draggable="false">
+   <img class="start-silhouette" alt="" draggable="false">
+  </div>
   <div class="start-content"><h1 class="start-logo">MemoRail<span class="start-logo-rail" aria-hidden="true"></span></h1><button id="startButton" class="start-button" disabled><span class="start-key">SPACE</span><span>キーを押してスタート</span></button>
   </div>
  </section>
