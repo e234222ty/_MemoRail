@@ -5,7 +5,7 @@
 <meta name="description" content="MemoRail">
 <meta name="theme-color" content="#edece2"><title>MemoRail</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232b3f4a'/%3E%3Ctext x='7' y='29' font-size='29' fill='%23f1d49c'%3EM%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="index.css?v=start-silhouettes-1"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=departure-3" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=departure-3" defer></script><script src="start-silhouettes.js" defer></script>
+<link rel="stylesheet" href="index.css?v=night-silhouettes-3"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=night-silhouettes-7" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=night-silhouettes-7" defer></script>
 </head>
 <body>
 <main class="at-start" id="world" aria-label="MemoRail 時をめぐる列車の旅">
@@ -21,16 +21,167 @@
  </header>
  <section id="startScreen" class="start-screen" aria-label="MemoRail スタート画面">
   <div class="start-silhouettes" aria-hidden="true">
-   <img class="start-silhouette" alt="" draggable="false">
+   <img class="start-silhouette is-visible" src="./images/SilhouettesRight/silhouette_jp_right_01.png" alt="" draggable="false">
    <img class="start-silhouette" alt="" draggable="false">
   </div>
   <div class="start-content"><h1 class="start-logo">MemoRail<span class="start-logo-rail" aria-hidden="true"></span></h1><button id="startButton" class="start-button" disabled><span class="start-key">SPACE</span><span>キーを押してスタート</span></button>
   </div>
  </section>
+ <div id="nightSilhouettes" class="night-silhouettes" aria-hidden="true" hidden>
+  <img class="start-silhouette is-visible" src="./images/SilhouettesLeft/silhouette_jp_left_01.png" alt="" draggable="false" loading="lazy">
+  <img class="start-silhouette" alt="" draggable="false">
+ </div>
  <div id="departureFade" aria-hidden="true"></div>
  <dialog id="experienceDialog" class="experience-dialog" aria-labelledby="experienceTitle" autofocus><div id="experienceContent"></div></dialog>
  <div id="loading" role="status" aria-live="polite"><div class="loading-inner"><span class="loading-logo">MemoRail</span><span class="loading-track"></span><p id="loadingText">旅の準備をしています…</p></div></div>
  <div id="assetError" role="alert" hidden><p>一部の画像を読み込めませんでした。</p><button onclick="location.reload()">再読み込み</button></div>
  <noscript>MemoRailを操作するにはJavaScriptを有効にしてください。</noscript>
 </main>
+<script>
+(() => {
+  const world = document.getElementById("world");
+  const startScreen = document.getElementById("startScreen");
+  const silhouette = startScreen.querySelector(".start-silhouettes");
+  const nightSilhouettes = document.getElementById("nightSilhouettes");
+  const interval = 2500;
+  let departureDistance = null;
+  let nightStop = null;
+  let lastNightOffset = null;
+  let lastOffset = 0;
+  let panelFadeDistance = 1;
+  let panelOpacity = 1;
+
+  function createSlideshow(container, direction, isActive) {
+    const portraits = Array.from(container.querySelectorAll(".start-silhouette"));
+    const directory = new URL(".", portraits[0].src);
+    const imageNumbers = [1, null];
+    let visibleLayer = 0;
+    let timer;
+    let running = false;
+    let run = 0;
+
+    function schedule(activeRun) {
+      timer = setTimeout(() => showNext(activeRun), interval);
+    }
+
+    function showNext(activeRun) {
+      const candidates = Array.from({ length: 10 }, (_, index) => index + 1)
+        .filter(number => number !== imageNumbers[visibleLayer]);
+      const number = candidates[Math.floor(Math.random() * candidates.length)];
+      const file = `silhouette_jp_${direction}_${String(number).padStart(2, "0")}.png`;
+      const nextLayer = 1 - visibleLayer;
+      const nextPortrait = portraits[nextLayer];
+      const preload = new Image();
+
+      preload.onload = () => {
+        if (activeRun !== run) return;
+        nextPortrait.src = preload.src;
+        portraits[visibleLayer].classList.remove("is-visible");
+        nextPortrait.classList.add("is-visible");
+        visibleLayer = nextLayer;
+        imageNumbers[nextLayer] = number;
+        schedule(activeRun);
+      };
+      preload.onerror = () => {
+        if (activeRun === run) schedule(activeRun);
+      };
+      preload.src = new URL(file, directory).href;
+    }
+
+    function updatePlayback() {
+      const shouldRun = isActive() && !document.hidden && !container.classList.contains("is-pinned");
+      if (shouldRun === running) return;
+      clearTimeout(timer);
+      running = shouldRun;
+      const activeRun = ++run;
+      if (running) schedule(activeRun);
+    }
+
+    return {
+      updatePlayback,
+      pin() {
+        const otherLayer = 1 - visibleLayer;
+        if (imageNumbers[otherLayer] !== null
+          && Number(getComputedStyle(portraits[otherLayer]).opacity)
+            > Number(getComputedStyle(portraits[visibleLayer]).opacity)) {
+          visibleLayer = otherLayer;
+        }
+        container.classList.add("is-pinned");
+        updatePlayback();
+        portraits.forEach((portrait, layer) => {
+          portrait.classList.toggle("is-visible", layer === visibleLayer);
+        });
+      },
+      unpin() {
+        container.classList.remove("is-pinned");
+        updatePlayback();
+      },
+    };
+  }
+
+  const startSlideshow = createSlideshow(silhouette, "right", () => !startScreen.hidden);
+  const nightSlideshow = createSlideshow(nightSilhouettes, "left", () => !nightSilhouettes.hidden);
+
+  function moveNight(worldX, scale) {
+    if (nightStop === null) return;
+    const offset = nightStop * scale - worldX;
+    if (offset === lastNightOffset) return;
+    lastNightOffset = offset;
+    nightSilhouettes.style.transform = `translate3d(${offset}px, 0, 0)`;
+  }
+
+  window.MemoRailStartSilhouette = Object.freeze({
+    pin(distance) {
+      departureDistance = distance;
+      panelFadeDistance = Math.max(1, world.clientWidth * 0.45);
+      startSlideshow.pin();
+      silhouette.classList.add("is-departing");
+      world.append(silhouette);
+    },
+    prepareNight(stop, worldX, scale) {
+      if (!nightSilhouettes.hidden) return;
+      nightStop = stop;
+      moveNight(worldX, scale);
+      nightSilhouettes.hidden = false;
+      nightSlideshow.unpin();
+    },
+    moveNight,
+    pinNight() {
+      nightSlideshow.pin();
+    },
+    move(distance) {
+      if (departureDistance === null) return;
+      const offset = Math.max(0, distance - departureDistance);
+      if (offset === lastOffset) return;
+      lastOffset = offset;
+      silhouette.style.transform = `translate3d(${-offset}px, 0, 0)`;
+      const opacity = Math.max(0, 1 - offset / panelFadeDistance);
+      if (opacity < panelOpacity) {
+        panelOpacity = opacity;
+        world.style.setProperty("--start-panel-opacity", panelOpacity);
+      }
+    },
+    restore() {
+      departureDistance = null;
+      lastOffset = 0;
+      panelOpacity = 1;
+      world.style.removeProperty("--start-panel-opacity");
+      silhouette.style.removeProperty("transform");
+      silhouette.classList.remove("is-departing");
+      startScreen.prepend(silhouette);
+      nightSilhouettes.hidden = true;
+      nightStop = null;
+      lastNightOffset = null;
+      nightSilhouettes.style.removeProperty("transform");
+      nightSlideshow.unpin();
+      startSlideshow.unpin();
+    },
+  });
+  document.addEventListener("visibilitychange", () => {
+    startSlideshow.updatePlayback();
+    nightSlideshow.updatePlayback();
+  });
+  startSlideshow.updatePlayback();
+})();
+</script>
 </body></html>

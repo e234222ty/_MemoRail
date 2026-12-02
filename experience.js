@@ -13,6 +13,7 @@
   let analysisTimer=null,warmupRequested=false,submittedAt=0,readyBeforeSubmit=false;
   let activeAnalysis=null;
   let stopTarget=null;
+  let departureCover=null;
 
   const views={
     guide:`<div class="guide-steps" id="guideNotes"></div>`,
@@ -32,18 +33,20 @@
   function normalize(state){return state.worldX/(state.height/1080);}
   function closeDialog(){if(dialog.open)dialog.close();currentView='';renderId++;}
   function start(){if(phase!=='start'||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());setPhase('travel');}
-  function reset(){closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;setPhase('start');startButton.focus({preventScroll:true});}
-  async function finishDeparture() {
-    setPhase('returning');
+  function reset(){departureCover?.cancel();departureCover=null;closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;window.MemoRailStartSilhouette?.restore();setPhase('start');startButton.focus({preventScroll:true});}
+  function depart() {
+    setPhase('departing');
     const cover=departureFade.animate(
-      [{opacity:0},{opacity:1}],{duration:480,easing:'ease-in-out',fill:'forwards'}
+      [{opacity:0},{opacity:1}],{duration:1800,easing:'ease-in-out',fill:'forwards'}
     );
-    await cover.finished;
-    if(phase==='returning'){
+    departureCover=cover;
+    cover.onfinish=()=>{
+      if(departureCover!==cover)return;
       reset();
-      departureFade.animate([{opacity:1},{opacity:0}],{duration:650,easing:'ease-in-out'});
-    }
-    cover.cancel();
+      departureFade.animate(
+        [{opacity:1},{opacity:0}],{duration:1950,easing:'ease-in-out',fill:'backwards'}
+      );
+    };
   }
   function next(){closeDialog();editTrail=[];stopTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());setPhase('travel');engine.resume();}
   function confirm(){
@@ -59,8 +62,9 @@
     if(currentView==='words'&&(analysis.status!=='ready'||!words.validSelection(tokens,selected)))return;
     if(editTrail.length){renderView(editTrail.pop(),flow[index]);return;}
     if(currentView==='outro'){
+      window.MemoRailStartSilhouette?.pinNight();
       closeDialog();
-      setPhase('departing');
+      depart();
       return;
     }
     next();
@@ -264,6 +268,9 @@
           stopTarget=first+Math.max(0,Math.ceil((minimum-first)/pageWidth))*pageWidth;
         }
         const threshold=usePage?stopTarget:Math.max(stepAnchor,state.arrivalWorld/scale)+(step.distance||0);
+        if(step.view==='outro'){
+          window.MemoRailStartSilhouette?.prepareNight?.(threshold,state.worldX,scale);
+        }
         // Speed drops before each movement tick. Use the lower estimate at
         // the tile boundary so the train does not stop just short of it.
         const approach=usePage&&step.stopAt===1
@@ -284,6 +291,6 @@
   document.getElementById('resetButton').addEventListener('click',reset);
   document.getElementById('logo').addEventListener('click',event=>{event.preventDefault();reset();});
   dialog.addEventListener('cancel',event=>event.preventDefault());
-  window.MemoRailExperience=Object.freeze({get phase(){return phase;},start,reset,update,finishDeparture});
+  window.MemoRailExperience=Object.freeze({get phase(){return phase;},start,reset,update});
   setPhase('start');
 })();

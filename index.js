@@ -323,7 +323,7 @@ const sceneLayers = {
 
 // 表示サイズはレイアウト計測時に更新。移動倍率には画面高を掛けない。
 // 寸法取得は初期化・画像読み込み後・リサイズ時だけ行う。
-const layout = { width: 1, height: 1, trainLeft: 0, trainRight: 0, engineX: 0,
+const layout = { width: 1, height: 1, trainRight: 0, engineX: 0,
   engineY: 0, engineWidth: 0, engineHeight: 0, railTop: 0, canvasTop: 0 };
 let layoutDirty = true;
 let backgroundDirty = true;
@@ -355,7 +355,6 @@ function measureLayout() {
   const smokeRect = smokeLayer.getBoundingClientRect();
   layout.width = Math.max(1, worldRect.width);
   layout.height = Math.max(1, worldRect.height);
-  layout.trainLeft = trainRect.left - worldRect.left - trainX;
   layout.trainRight = trainRect.right - railRect.left - trainX;
   layout.engineX = engineRect.left - smokeRect.left - trainX;
   layout.engineY = engineRect.top - smokeRect.top - (engine.bounceY || 0);
@@ -655,7 +654,7 @@ function updateTrain(dt = 1) {
     return;
   }
   // A displayed screen is always stationary. Braking happens before it opens.
-  if (phase === "start" || phase === "panel" || phase === "returning") {
+  if (phase === "start" || phase === "panel") {
     currentSpeed = 0;
     return;
   }
@@ -677,6 +676,7 @@ function updateTrain(dt = 1) {
     if (trainX < -trainRange) { worldX += trainX + trainRange; trainX = -trainRange; }
   }
   train.style.setProperty("--train-x", `${trainX}px`);
+  window.MemoRailStartSilhouette?.move(worldX + trainX);
 }
 
 // 14. アニメーションのメインループ
@@ -697,16 +697,13 @@ function animate(now) {
     rebuildSceneTimelines();
   }
   updateTrain(dt);
+  window.MemoRailStartSilhouette?.moveNight?.(worldX, layout.height / 1080);
   updateTrainBounce(dt);
   updateSmoke(now, dt);
   updateBackground();
   spawnNewSleepers(now);
   updateSleepers(now);
   updateParticles(dt);
-  // 4両目の客車の最後尾が右端を抜けたら、画面全体を白くする。
-  if (window.MemoRailExperience?.phase === "departing" && layout.trainLeft + trainX >= layout.width) {
-    window.MemoRailExperience.finishDeparture();
-  }
   updateJourneyUI(now);
 
   requestAnimationFrame(animate);
@@ -1106,7 +1103,7 @@ function updateJourneyUI(now) {
 }
 window.MemoRailEngine=Object.freeze({
   state:engineSnapshot,
-  start(){if(!loadingFinished)return false;openingStep=1;movementEnabled=true;currentSpeed=0;lastUI=0;return true;},
+  start(){if(!loadingFinished)return false;openingStep=1;movementEnabled=true;currentSpeed=0;lastUI=0;window.MemoRailStartSilhouette?.pin(worldX + trainX);return true;},
   resume(){movementEnabled=true;currentSpeed=0;lastUI=0;},
   brake(){heldDriveKeys.clear();movementEnabled=false;lastUI=0;},
   pause(){heldDriveKeys.clear();movementEnabled=false;currentSpeed=0;lastUI=0;},

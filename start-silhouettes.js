@@ -7,7 +7,7 @@
     const number = String(index + 1).padStart(2, "0");
     return `images/SilhouettesRight/silhouette_jp_right_${number}.png`;
   });
-  const interval = 4000;
+  const interval = 2500;
 
   let visibleLayer = 0;
   let currentImage = -1;
