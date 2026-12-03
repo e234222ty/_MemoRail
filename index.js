@@ -18,7 +18,7 @@ let openingTrainActive = true;
 const trainRange = 15;
 let currentSpeed = 0;
 const acceleration = 0.08;
-const maxSpeed = 6;
+const maxSpeed = 9;
 const deceleration = 0.12;
 const departureAcceleration = 0.20;
 const departureMaxSpeed = 12;
@@ -662,44 +662,104 @@ function renderTrainPosition() {
   train.style.setProperty("--train-x", `${trainX + openingTrainOffset}px`);
 }
 
+
 function updateTrain(dt = 1) {
   const phase = window.MemoRailExperience?.phase;
+
   if (phase === "departing") {
-    // 夜景と線路のスクロール座標を固定し、列車だけを右へ進める。
-    currentSpeed = Math.min(departureMaxSpeed, currentSpeed + departureAcceleration * dt);
+    // 夜景と線路を固定し、列車だけを右へ進める
+    currentSpeed = Math.min(
+      departureMaxSpeed,
+      currentSpeed + departureAcceleration * dt
+    );
     trainX += currentSpeed * dt;
     renderTrainPosition();
     return;
   }
-  // A displayed screen is always stationary. Braking happens before it opens.
+
+  // 案内画面の表示中は停車
   if (phase === "start" || phase === "panel") {
     currentSpeed = 0;
     return;
   }
-  const direction = movementEnabled && (!phase || phase === "travel")
-    ? Number(heldDriveKeys.has("KeyD")) - Number(heldDriveKeys.has("KeyA"))
-    : 0;
-  // Fixed-size integration keeps acceleration/deceleration independent of FPS.
+
+  const direction =
+    movementEnabled && (!phase || phase === "travel")
+      ? Number(heldDriveKeys.has("KeyD"))
+        - Number(heldDriveKeys.has("KeyA"))
+      : 0;
+
   let remaining = dt;
+
   while (remaining > 0.000001) {
     const step = Math.min(1, remaining);
     remaining -= step;
+
+    // 加速・減速
     if (direction && currentSpeed * direction >= 0) {
-      currentSpeed = direction * Math.min(maxSpeed, Math.abs(currentSpeed) + acceleration * step);
+      currentSpeed = direction * Math.min(
+        maxSpeed,
+        Math.abs(currentSpeed) + acceleration * step
+      );
     } else {
-      currentSpeed = Math.sign(currentSpeed) * Math.max(0, Math.abs(currentSpeed) - deceleration * step);
+      currentSpeed = Math.sign(currentSpeed) * Math.max(
+        0,
+        Math.abs(currentSpeed) - deceleration * step
+      );
     }
-    trainX += currentSpeed * step;
-    if (trainX > trainRange) { worldX += trainX - trainRange; trainX = trainRange; }
-    if (trainX < -trainRange) { worldX += trainX + trainRange; trainX = -trainRange; }
+
+    let distance = currentSpeed * step;
+
+    // オープニング中の移動量を調整
+    // 列車と背景の移動量の合計を通常走行と一致させる
+    if (openingTrainActive && distance > 0) {
+      const openingRemaining = Math.max(
+        0,
+        -layout.openingTrainOrigin - openingTrainProgress
+      );
+
+      const retrace = Math.max(
+        0,
+        openingTrainProgress - (worldX + trainX)
+      );
+
+      const openingAdvance = Math.min(
+        openingRemaining,
+        Math.max(0, distance - retrace) * 0.5
+      );
+
+      distance -= openingAdvance;
+    }
+
+    trainX += distance;
+
+    if (trainX > trainRange) {
+      worldX += trainX - trainRange;
+      trainX = trainRange;
+    }
+
+    if (trainX < -trainRange) {
+      worldX += trainX + trainRange;
+      trainX = -trainRange;
+    }
+
+    // オープニング時の列車位置を更新
+    if (openingTrainActive) {
+      openingTrainProgress = Math.max(
+        openingTrainProgress,
+        worldX + trainX
+      );
+
+      openingTrainActive =
+        openingTrainProgress < -layout.openingTrainOrigin;
+    }
   }
-  if (openingTrainActive) {
-    openingTrainProgress = Math.max(openingTrainProgress, worldX + trainX);
-    openingTrainActive = openingTrainProgress < -layout.openingTrainOrigin;
-  }
+
   renderTrainPosition();
+
   window.MemoRailStartSilhouette?.move(worldX + trainX);
 }
+
 
 // 14. アニメーションのメインループ
 function animate(now) {
