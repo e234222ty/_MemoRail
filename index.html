@@ -5,7 +5,11 @@
 <meta name="description" content="MemoRail">
 <meta name="theme-color" content="#edece2"><title>MemoRail</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232b3f4a'/%3E%3Ctext x='7' y='29' font-size='29' fill='%23f1d49c'%3EM%3C/text%3E%3C/svg%3E">
+<<<<<<< HEAD
 <link rel="stylesheet" href="index.css?v=silhouette-fade-1"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=start-portrait-panel-1" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=silhouette-fade-1" defer></script>
+=======
+<link rel="stylesheet" href="index.css?v=night-portrait-panel-3"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=start-portrait-panel-1" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=night-silhouettes-7" defer></script>
+>>>>>>> c1a33dcfef093231825aa724df116a78181924c0
 </head>
 <body>
 <main class="at-start" id="world" aria-label="MemoRail 時をめぐる列車の旅">
@@ -54,7 +58,10 @@
   let nightStop = null;
   let lastNightOffset = null;
   let lastOffset = 0;
+<<<<<<< HEAD
   let portraitExitDistance = 0;
+=======
+>>>>>>> c1a33dcfef093231825aa724df116a78181924c0
 
   function createSlideshow(container, direction, isActive) {
     const portraits = Array.from(container.querySelectorAll(".start-silhouette"));
@@ -125,6 +132,10 @@
   window.MemoRailStartSilhouette = Object.freeze({
     pin(distance) {
       departureDistance = distance;
+<<<<<<< HEAD
+=======
+      startSlideshow.pin();
+>>>>>>> c1a33dcfef093231825aa724df116a78181924c0
       silhouette.classList.add("is-departing");
       measurePortraitExit();
     },
@@ -142,7 +153,10 @@
       if (offset === lastOffset) return;
       lastOffset = offset;
       silhouette.style.transform = `translate3d(${-offset}px, 0, 0)`;
+<<<<<<< HEAD
       updateStartSlideshow();
+=======
+>>>>>>> c1a33dcfef093231825aa724df116a78181924c0
     },
     restore() {
       departureDistance = null;

@@ -439,6 +439,28 @@ body {
   right: calc(0px - var(--panel-feather));
 }
 
+.start-silhouettes::before,
+.night-silhouettes::before {
+  content: "";
+  position: absolute;
+  --panel-feather: calc((100vw - var(--silhouette-size) - var(--silhouette-inset)) * 2);
+  top: calc(var(--silhouette-size) - 100vh);
+  top: calc(var(--silhouette-size) - 100dvh);
+  bottom: 0;
+  mask-image: linear-gradient(var(--panel-gradient-direction),
+    #000 calc(100% - var(--panel-feather)),
+    rgb(0 0 0 / 0.85) calc(100% - var(--panel-feather) * 0.75),
+    rgb(0 0 0 / 0.5) calc(100% - var(--panel-feather) * 0.5),
+    rgb(0 0 0 / 0.15) calc(100% - var(--panel-feather) * 0.25),
+    transparent);
+}
+
+.start-silhouettes::before {
+  --panel-gradient-direction: to right;
+  left: calc(0px - var(--silhouette-inset));
+  right: calc(0px - var(--panel-feather));
+}
+
 .night-silhouettes {
   right: 0;
   z-index: 6;
