@@ -106,7 +106,6 @@
     if(currentView==='words'&&(analysis.status!=='ready'||!words.validSelection(tokens,selected)))return;
     if(editTrail.length){renderView(editTrail.pop(),flow[index]);return;}
     if(currentView==='outro'){
-      window.MemoRailStartSilhouette?.pinNight();
       closeDialog();
       depart();
       return;

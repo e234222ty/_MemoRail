@@ -414,6 +414,7 @@ body {
 
 .start-silhouettes {
   left: var(--silhouette-inset);
+  z-index: 24;
 }
 
 .start-silhouettes::before,
@@ -465,10 +466,6 @@ body {
 
 .start-silhouettes.is-departing {
   z-index: 6;
-}
-
-.is-pinned .start-silhouette {
-  transition: none;
 }
 
 .start-content {
