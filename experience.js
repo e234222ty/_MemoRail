@@ -5,6 +5,45 @@
   const dialog=document.getElementById('experienceDialog'), content=document.getElementById('experienceContent');
   const departureFade=document.getElementById('departureFade');
   const flow=config.steps;
+  const progress=document.getElementById('journeyProgress');
+  const progressSummary=document.getElementById('journeyProgressSummary');
+  const checkpointLabels={start:'スタート',memory:'思い出入力',words:'単語を選ぶ',preview:'プレビュー',outro:'メッセージ'};
+  const checkpoints=[{view:'start'},...flow].map(step=>{
+    const item=document.createElement('li');
+    const label=checkpointLabels[step.view]||step.title||'案内';
+    const badge=document.createElement('span');
+    badge.className='checkpoint-current';
+    badge.textContent='現在地';
+    badge.setAttribute('aria-hidden','true');
+    const dot=document.createElement('span');
+    dot.className='checkpoint-dot';
+    dot.setAttribute('aria-hidden','true');
+    const name=document.createElement('span');
+    name.className='visually-hidden';
+    name.textContent=label;
+    item.append(badge,dot,name);
+    return {item,dot,label};
+  });
+  document.getElementById('journeyCheckpoints').replaceChildren(...checkpoints.map(({item})=>item));
+
+  function setCheckpointPosition(position) {
+    progress.style.setProperty('--checkpoint-position', `${100*(position+.5)/checkpoints.length}%`);
+  }
+
+  function showCheckpoint(current, traveling=false) {
+    checkpoints.forEach(({item,dot},position)=>{
+      const visited=traveling?position<=current:position<current;
+      item.dataset.state=!traveling&&position===current?'current':visited?'complete':'upcoming';
+      item.classList.toggle('checkpoint-connected',position<current);
+      dot.textContent=visited?'✓':'';
+      if(!traveling&&position===current)item.setAttribute('aria-current','step');
+      else item.removeAttribute('aria-current');
+    });
+    progressSummary.textContent=current>=0&&!traveling
+      ? `旅のチェックポイント ${current+1} / ${checkpoints.length}、${checkpoints[current].label}`
+      : '';
+    setCheckpointPosition(current);
+  }
   const {MIN_SELECTED_WORDS,MAX_SELECTED_WORDS}=words;
   const wordSelectionRange=`${MIN_SELECTED_WORDS}〜${MAX_SELECTED_WORDS}個`;
   let phase='start', index=-1, stepAnchor=0, currentView='', editTrail=[], renderId=0;
@@ -24,15 +63,20 @@
       </form>`,
     words:`<div class="word-selection-head"><span>${wordSelectionRange}選択</span><span id="selectionCount">0 / ${MAX_SELECTED_WORDS}個</span></div><div id="analysisStatus" role="status"></div><div id="wordChoices" class="word-choices" role="group" aria-label="文章の中から消す単語を${wordSelectionRange}選択"></div><p id="wordError" class="form-error" aria-live="polite"></p><button type="button" id="retryAnalysis" class="text-button" hidden>解析をもう一度試す</button><button type="button" id="editMemory" class="text-button">入力を修正する</button>`,
     preview:`<div class="postcard-wrap"><canvas id="postcardCanvas" width="1749" height="1182" role="img" aria-label="入力した思い出を反映したポストカード"></canvas><p id="postcardStatus" class="postcard-status" role="status">ポストカードを用意しています…</p><button type="button" id="postcardRetry" class="postcard-retry" hidden>もう一度読み込む</button></div><p id="postcardText" class="visually-hidden"></p><div class="card-tools"><button id="editWords" class="text-button" type="button">言葉を選び直す</button></div>`,
-    outro:`<div class="receive-instructions"><p>だれかの思い出が印刷されたポストカードが出力されます</p><p>ポストカードに書かれた依頼を実行したあと、QRコードを読み取ってください。かすれていた言葉が表示されます。</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p>`
+    outro:`<div class="receive-instructions"><p>あなたの思い出が誰かに届きました</p><p>メッセージ</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p>`
   };
   for(let i=0;i<flow.length;i++){
     if(!Object.hasOwn(views,flow[i].view)||flow[i].scene<0||flow[i].scene>3||(i&&flow[i].scene<flow[i-1].scene))throw new Error('案内設定のviewまたはsceneを確認してください。');
   }
-  function setPhase(value){phase=value;world.dataset.phase=value;world.classList.toggle('at-start',value==='start');}
+  function setPhase(value){
+    phase=value;
+    world.dataset.phase=value;
+    world.classList.toggle('at-start',value==='start');
+    if(value==='start')showCheckpoint(0);
+  }
   function normalize(state){return state.worldX/(state.height/1080);}
   function closeDialog(){if(dialog.open)dialog.close();currentView='';renderId++;}
-  function start(){if(phase!=='start'||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());setPhase('travel');}
+  function start(){if(phase!=='start'||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');}
   function reset(){departureCover?.cancel();departureCover=null;closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;window.MemoRailStartSilhouette?.restore();setPhase('start');startButton.focus({preventScroll:true});}
   function depart() {
     setPhase('departing');
@@ -48,7 +92,7 @@
       );
     };
   }
-  function next(){closeDialog();editTrail=[];stopTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());setPhase('travel');engine.resume();}
+  function next(){closeDialog();editTrail=[];stopTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());showCheckpoint(index,true);setPhase('travel');engine.resume();}
   function confirm(){
     if(currentView==='memory'){
       const form=document.getElementById('memoryForm');form.dataset.submitted='true';
@@ -77,6 +121,7 @@
     content.innerHTML=`${restartControl}<h2 id="experienceTitle"></h2><p id="experienceSubtitle" class="panel-description"></p><div class="panel-body">${views[view]}</div><div class="panel-actions"><button type="button" id="experienceConfirm" class="confirm-button"></button></div>`;
     const isInputView=view==='memory'||view==='words';
     const viewStep=step.view!==view&&isInputView?(flow.find(item=>item.view===view)||step):step;
+    showCheckpoint(flow.indexOf(viewStep)+1);
     const title=viewStep.title;
     const heading=document.getElementById('experienceTitle'),description=document.getElementById('experienceSubtitle');
     heading.textContent=title||'旅の案内';
@@ -247,6 +292,34 @@
       retry.hidden=false;retry.disabled=false;
     }
   }
+  function pageStop(step, origin, width) {
+    if(!Number.isFinite(step.stopAt)||!(width>0))return null;
+    const first=origin+width*Math.max(0,Math.min(1,step.stopAt));
+    // Additional guides in the same season use the following repeated page.
+    const minimum=Math.max(origin,stepAnchor+width*.02);
+    return first+Math.max(0,Math.ceil((minimum-first)/width))*width;
+  }
+
+  function updateTravelMarker(state, step, scale) {
+    let target=stopTarget;
+    if(target===null&&state.scene===step.scene){
+      target=pageStop(step,(state.oddPage?.origin||0)/scale,(state.oddPage?.width||0)/scale)
+        ?? Math.max(stepAnchor,state.arrivalWorld/scale)+(step.distance||0);
+    }else if(target===null){
+      const arrival=state.transitions?.[step.scene-1]?.end;
+      if(arrival===undefined)return;
+      const platformImage=engine.artwork?.(step.scene,'platform');
+      const width=platformImage?.naturalHeight
+        ? 1080*platformImage.naturalWidth/platformImage.naturalHeight
+        : (state.oddPage?.width||0)/scale;
+      target=pageStop(step,arrival/scale,width)
+        ?? Math.max(stepAnchor,arrival/scale)+(step.distance||0);
+    }
+    const distance=target-stepAnchor;
+    const fraction=distance>0?Math.max(0,Math.min(1,(normalize(state)-stepAnchor)/distance)):1;
+    setCheckpointPosition(index+fraction);
+  }
+
   function update(_now,state){
     startButton.disabled=!state.ready;
     if(state.ready&&!warmupRequested){
@@ -262,10 +335,7 @@
         const page=state.oddPage,pageWidth=(page?.width||0)/scale;
         const usePage=Number.isFinite(step.stopAt)&&pageWidth>0;
         if(usePage&&stopTarget===null){
-          const origin=page.origin/scale,first=origin+pageWidth*Math.max(0,Math.min(1,step.stopAt));
-          // Additional guides in the same season use the following repeated page.
-          const minimum=Math.max(origin,stepAnchor+pageWidth*0.02);
-          stopTarget=first+Math.max(0,Math.ceil((minimum-first)/pageWidth))*pageWidth;
+          stopTarget=pageStop(step,page.origin/scale,pageWidth);
         }
         const threshold=usePage?stopTarget:Math.max(stepAnchor,state.arrivalWorld/scale)+(step.distance||0);
         if(step.view==='outro'){
@@ -281,6 +351,9 @@
         }
       }
     }
+    if((phase==='travel'||phase==='braking')&&flow[index]){
+      updateTravelMarker(state,flow[index],state.height/1080);
+    }
     if(wasBraking&&phase==='braking'&&Math.abs(state.speed||0)<0.001){
       setPhase('panel');renderView(flow[index].view,flow[index]);
     }
@@ -293,4 +366,5 @@
   dialog.addEventListener('cancel',event=>event.preventDefault());
   window.MemoRailExperience=Object.freeze({get phase(){return phase;},start,reset,update});
   setPhase('start');
+  progress.hidden=false;
 })();

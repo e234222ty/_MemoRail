@@ -5,7 +5,7 @@
 <meta name="description" content="MemoRail">
 <meta name="theme-color" content="#edece2"><title>MemoRail</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232b3f4a'/%3E%3Ctext x='7' y='29' font-size='29' fill='%23f1d49c'%3EM%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="index.css?v=night-silhouettes-3"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=night-silhouettes-7" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=night-silhouettes-7" defer></script>
+<link rel="stylesheet" href="index.css?v=checkpoints-3"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=start-portrait-panel-1" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=checkpoints-3" defer></script>
 </head>
 <body>
 <main class="at-start" id="world" aria-label="MemoRail 時をめぐる列車の旅">
@@ -32,7 +32,14 @@
   <img class="start-silhouette" alt="" draggable="false">
  </div>
  <div id="departureFade" aria-hidden="true"></div>
- <dialog id="experienceDialog" class="experience-dialog" aria-labelledby="experienceTitle" autofocus><div id="experienceContent"></div></dialog>
+ <div id="journeyProgress" class="journey-progress" hidden>
+  <div class="journey-progress-track">
+   <ol id="journeyCheckpoints" aria-label="旅の進み具合"></ol>
+   <div class="checkpoint-travel-marker" aria-hidden="true"><span>現在地</span></div>
+  </div>
+  <p id="journeyProgressSummary" class="visually-hidden"></p>
+ </div>
+ <dialog id="experienceDialog" class="experience-dialog" aria-labelledby="experienceTitle" aria-describedby="journeyProgressSummary" autofocus><div id="experienceContent"></div></dialog>
  <div id="loading" role="status" aria-live="polite"><div class="loading-inner"><span class="loading-logo">MemoRail</span><span class="loading-track"></span><p id="loadingText">旅の準備をしています…</p></div></div>
  <div id="assetError" role="alert" hidden><p>一部の画像を読み込めませんでした。</p><button onclick="location.reload()">再読み込み</button></div>
  <noscript>MemoRailを操作するにはJavaScriptを有効にしてください。</noscript>
@@ -48,8 +55,6 @@
   let nightStop = null;
   let lastNightOffset = null;
   let lastOffset = 0;
-  let panelFadeDistance = 1;
-  let panelOpacity = 1;
 
   function createSlideshow(container, direction, isActive) {
     const portraits = Array.from(container.querySelectorAll(".start-silhouette"));
@@ -124,7 +129,7 @@
 
   function moveNight(worldX, scale) {
     if (nightStop === null) return;
-    const offset = nightStop * scale - worldX;
+    const offset = Math.max(0, nightStop * scale - worldX);
     if (offset === lastNightOffset) return;
     lastNightOffset = offset;
     nightSilhouettes.style.transform = `translate3d(${offset}px, 0, 0)`;
@@ -133,7 +138,6 @@
   window.MemoRailStartSilhouette = Object.freeze({
     pin(distance) {
       departureDistance = distance;
-      panelFadeDistance = Math.max(1, world.clientWidth * 0.45);
       startSlideshow.pin();
       silhouette.classList.add("is-departing");
       world.append(silhouette);
@@ -155,17 +159,10 @@
       if (offset === lastOffset) return;
       lastOffset = offset;
       silhouette.style.transform = `translate3d(${-offset}px, 0, 0)`;
-      const opacity = Math.max(0, 1 - offset / panelFadeDistance);
-      if (opacity < panelOpacity) {
-        panelOpacity = opacity;
-        world.style.setProperty("--start-panel-opacity", panelOpacity);
-      }
     },
     restore() {
       departureDistance = null;
       lastOffset = 0;
-      panelOpacity = 1;
-      world.style.removeProperty("--start-panel-opacity");
       silhouette.style.removeProperty("transform");
       silhouette.classList.remove("is-departing");
       startScreen.prepend(silhouette);
