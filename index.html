@@ -5,7 +5,7 @@
 <meta name="description" content="MemoRail">
 <meta name="theme-color" content="#edece2"><title>MemoRail</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232b3f4a'/%3E%3Ctext x='7' y='29' font-size='29' fill='%23f1d49c'%3EM%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="index.css?v=start-portrait-panel-8"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=start-portrait-panel-1" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=night-silhouettes-7" defer></script>
+<link rel="stylesheet" href="index.css?v=night-portrait-panel-3"><script src="journey-config.js?v=departure-1" defer></script><script src="index.js?v=start-portrait-panel-1" defer></script><script src="memory-model.js" defer></script><script src="postcard.js" defer></script><script src="morphology-client.js?v=3" defer></script><script src="experience.js?v=night-silhouettes-7" defer></script>
 </head>
 <body>
 <main class="at-start" id="world" aria-label="MemoRail 時をめぐる列車の旅">
@@ -122,7 +122,7 @@
 
   function moveNight(worldX, scale) {
     if (nightStop === null) return;
-    const offset = nightStop * scale - worldX;
+    const offset = Math.max(0, nightStop * scale - worldX);
     if (offset === lastNightOffset) return;
     lastNightOffset = offset;
     nightSilhouettes.style.transform = `translate3d(${offset}px, 0, 0)`;
