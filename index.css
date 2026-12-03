@@ -392,24 +392,12 @@ body {
   --journey-panel-bottom: 237 238 225;
 }
 
-#world::before,
-#departureFade {
+#departureFade,
+.start-silhouettes::before {
   background: linear-gradient(180deg,
-    rgb(var(--journey-panel-top) / var(--panel-top-opacity, 1)),
-    rgb(var(--journey-panel-middle) / var(--panel-middle-opacity, 1)) 55%,
-    rgb(var(--journey-panel-bottom) / var(--panel-bottom-opacity, 1)));
-}
-
-#world::before {
-  --panel-top-opacity: 0.902;
-  --panel-middle-opacity: 0.749;
-  --panel-bottom-opacity: 0.89;
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  opacity: var(--start-panel-opacity, 1);
-  pointer-events: none;
+    rgb(var(--journey-panel-top)),
+    rgb(var(--journey-panel-middle)) 55%,
+    rgb(var(--journey-panel-bottom)));
 }
 
 .start-silhouettes,
@@ -425,6 +413,20 @@ body {
 
 .start-silhouettes {
   left: var(--silhouette-inset);
+}
+
+.start-silhouettes::before {
+  content: "";
+  position: absolute;
+  --panel-feather: calc((100vw - var(--silhouette-size) - var(--silhouette-inset)) * 2);
+  inset: calc(var(--silhouette-size) - 100vh) calc(0px - var(--panel-feather)) 0 calc(0px - var(--silhouette-inset));
+  top: calc(var(--silhouette-size) - 100dvh);
+  mask-image: linear-gradient(to right,
+    #000 calc(100% - var(--panel-feather)),
+    rgb(0 0 0 / 0.85) calc(100% - var(--panel-feather) * 0.75),
+    rgb(0 0 0 / 0.5) calc(100% - var(--panel-feather) * 0.5),
+    rgb(0 0 0 / 0.15) calc(100% - var(--panel-feather) * 0.25),
+    transparent);
 }
 
 .night-silhouettes {

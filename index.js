@@ -12,6 +12,9 @@ const sparkCtx = sparkCanvas.getContext("2d");
 // 1. 列車・背景・線路パーツの基本設定
 let trainX = 0;
 let worldX = 0;
+let openingTrainOffset = 0;
+let openingTrainProgress = 0;
+let openingTrainActive = true;
 const trainRange = 15;
 let currentSpeed = 0;
 const acceleration = 0.08;
@@ -142,7 +145,7 @@ function randomBetween(min, max) {
 function getChimneyPosition() {
   const engine = trainCars[trainCars.length - 1];
   return {
-    x: layout.engineX + trainX + layout.engineWidth * SMOKE_CONFIG.chimneyX + SMOKE_CONFIG.offsetX,
+    x: layout.engineX + trainX + openingTrainOffset + layout.engineWidth * SMOKE_CONFIG.chimneyX + SMOKE_CONFIG.offsetX,
     y: layout.engineY + (engine.bounceY || 0) + layout.engineHeight * SMOKE_CONFIG.chimneyY + SMOKE_CONFIG.offsetY
   };
 }
@@ -323,7 +326,7 @@ const sceneLayers = {
 
 // 表示サイズはレイアウト計測時に更新。移動倍率には画面高を掛けない。
 // 寸法取得は初期化・画像読み込み後・リサイズ時だけ行う。
-const layout = { width: 1, height: 1, trainRight: 0, engineX: 0,
+const layout = { width: 1, height: 1, trainRight: 0, openingTrainOrigin: 0, engineX: 0,
   engineY: 0, engineWidth: 0, engineHeight: 0, railTop: 0, canvasTop: 0 };
 let layoutDirty = true;
 let backgroundDirty = true;
@@ -355,13 +358,21 @@ function measureLayout() {
   const smokeRect = smokeLayer.getBoundingClientRect();
   layout.width = Math.max(1, worldRect.width);
   layout.height = Math.max(1, worldRect.height);
-  layout.trainRight = trainRect.right - railRect.left - trainX;
-  layout.engineX = engineRect.left - smokeRect.left - trainX;
+  const renderedTrainX = trainX + openingTrainOffset;
+  layout.trainRight = trainRect.right - railRect.left - renderedTrainX;
+  layout.engineX = engineRect.left - smokeRect.left - renderedTrainX;
+  const portrait = document.querySelector(".start-silhouettes");
+  if (portrait) {
+    // 顔がある横位置に、先頭車両の右端を合わせる。
+    const headX = portrait.offsetLeft + portrait.offsetWidth * 0.55;
+    layout.openingTrainOrigin = Math.min(0, worldRect.left + headX - railRect.left - layout.trainRight);
+  }
   layout.engineY = engineRect.top - smokeRect.top - (engine.bounceY || 0);
   layout.engineWidth = engineRect.width;
   layout.engineHeight = engineRect.height;
   layout.railTop = railRect.top;
   layout.canvasTop = sparkCanvas.getBoundingClientRect().top;
+  renderTrainPosition();
   layoutDirty = false;
   backgroundDirty = true;
 }
@@ -432,7 +443,7 @@ function resizeCanvas() {
 }
 
 function getTrainRight() {
-  return layout.trainRight + trainX;
+  return layout.trainRight + trainX + openingTrainOffset;
 }
 
 // 5. 線路パーツ（rail_00.png）の作成
@@ -644,13 +655,20 @@ function updateBackground() {
 }
 
 // 13. 列車の移動
+function renderTrainPosition() {
+  openingTrainOffset = openingTrainActive
+    ? Math.min(0, layout.openingTrainOrigin + openingTrainProgress)
+    : 0;
+  train.style.setProperty("--train-x", `${trainX + openingTrainOffset}px`);
+}
+
 function updateTrain(dt = 1) {
   const phase = window.MemoRailExperience?.phase;
   if (phase === "departing") {
     // 夜景と線路のスクロール座標を固定し、列車だけを右へ進める。
     currentSpeed = Math.min(departureMaxSpeed, currentSpeed + departureAcceleration * dt);
     trainX += currentSpeed * dt;
-    train.style.setProperty("--train-x", `${trainX}px`);
+    renderTrainPosition();
     return;
   }
   // A displayed screen is always stationary. Braking happens before it opens.
@@ -675,7 +693,11 @@ function updateTrain(dt = 1) {
     if (trainX > trainRange) { worldX += trainX - trainRange; trainX = trainRange; }
     if (trainX < -trainRange) { worldX += trainX + trainRange; trainX = -trainRange; }
   }
-  train.style.setProperty("--train-x", `${trainX}px`);
+  if (openingTrainActive) {
+    openingTrainProgress = Math.max(openingTrainProgress, worldX + trainX);
+    openingTrainActive = openingTrainProgress < -layout.openingTrainOrigin;
+  }
+  renderTrainPosition();
   window.MemoRailStartSilhouette?.move(worldX + trainX);
 }
 
@@ -1110,9 +1132,10 @@ window.MemoRailEngine=Object.freeze({
   travelTo(scene){if(scene<=sceneHistory.length)return true;return selectScene(sceneHistory.length);},
   canTravelTo(scene){return scene<=sceneHistory.length||canSelectScene(sceneHistory.length);},
   reset(){heldDriveKeys.clear();movementEnabled=false;currentSpeed=0;trainX=worldX=0;openingStep=0;sceneHistory.length=0;trainBounceTime=trainBounceStrength=0;
+    openingTrainProgress=0;openingTrainActive=true;renderTrainPosition();
     for(const puff of smokePuffs)puff.image.remove();smokePuffs.length=0;
     for(const item of sleeperMap.values())item.element.remove();sleeperMap.clear();appearingSleepers.clear();particles.length=0;railWindowKey="";maxCreatedIndex=0;
-    rebuildSceneTimelines();createInitialSleepers();initializeSmoke();backgroundDirty=true;lastUI=0;train.style.setProperty("--train-x","0px");},
+    rebuildSceneTimelines();createInitialSleepers();initializeSmoke();backgroundDirty=true;lastUI=0;},
   artwork(scene,type){const n=String(scene*2+1).padStart(2,"0"),prefix={sky:"sky",scenery:"far",platform:"near"}[type];return imageMetadata.get(`images/${prefix}_${n}.png`)?.image;},
   trainImages(){return trainCars;}, railImage(){return essentialArt[0];}
 });
