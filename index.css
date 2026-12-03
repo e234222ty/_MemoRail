@@ -376,12 +376,6 @@ body {
 }
 .receive-instructions p{margin:0 0 .75rem}
 
-.start-drive-hint {
-  margin: 14px 0 0;
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
 .experience-dialog[data-view="memory"]:focus {
   outline: none;
 }
@@ -462,6 +456,19 @@ body {
 
 .start-silhouette.is-visible {
   opacity: 1;
+}
+
+.portrait-label {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + clamp(6px, 1vh, 12px));
+  color: #2f4c4e;
+  font-family: "MemoRail Hand", serif;
+  font-size: clamp(14px, 1.4vw, 50px);
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: center;
+  letter-spacing: .12em;
 }
 
 .start-silhouettes.is-departing {

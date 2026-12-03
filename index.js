@@ -98,7 +98,11 @@ function updateTrainBounce(dt) {
 
     const offsetY = -pulse * trainBounceHeight * trainBounceStrength;
     image.bounceY = offsetY;
-    image.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
+    const roundedOffset = offsetY.toFixed(2);
+    if (roundedOffset !== image.renderedBounceY) {
+      image.style.transform = `translate3d(0, ${roundedOffset}px, 0)`;
+      image.renderedBounceY = roundedOffset;
+    }
   }
 }
 
@@ -275,10 +279,12 @@ const sleeperMap = new Map();
 const appearingSleepers = new Set();
 const sleeperBuffer = 300;
 let railWindowKey = "";
+let lastSleeperWorldX = NaN;
 let maxCreatedIndex = 0;
 const particles = [];
 let canvasWidth = 0;
 let canvasHeight = 0;
+let particlesDrawn = false;
 let lastFrame = 0;
 
 // 2. 背景画像と切り替え設定
@@ -422,7 +428,7 @@ function imageIsReady(file) {
     imageMetadata.get(file)?.loaded === true;
 }
 
-function imageWidth(file, element) {
+function imageWidth(file) {
   const ratio = imageMetadata.get(file)?.ratio || 0;
 
   return layout.height * ratio;
@@ -440,6 +446,7 @@ function resizeCanvas() {
   sparkCanvas.height = Math.round(canvasHeight * ratio);
 
   sparkCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  particlesDrawn = false;
 }
 
 function getTrainRight() {
@@ -469,7 +476,6 @@ function addSleeper(index, appearing, now) {
   sleepers.appendChild(element);
   sleeperMap.set(index, {
     element,
-    state: appearing ? "appearing" : "placed",
     startTime: now,
     sparkled: false
   });
@@ -550,7 +556,10 @@ function smoothStep(t) {
 // 新しい線路だけ下から上昇し、設置後はランダムに上下移動しない。
 function updateSleepers(now) {
   // 線路全体は左右方向にのみスクロール
-  sleepers.style.transform = `translate3d(${-worldX}px, 0, 0)`;
+  if (worldX !== lastSleeperWorldX) {
+    sleepers.style.transform = `translate3d(${-worldX}px, 0, 0)`;
+    lastSleeperWorldX = worldX;
+  }
 
   for (const index of appearingSleepers) {
     const item = sleeperMap.get(index);
@@ -578,7 +587,6 @@ function updateSleepers(now) {
     }
 
     if (t >= 1) {
-      item.state = "placed";
       appearingSleepers.delete(index);
       item.element.style.willChange = "auto";
       // 固定位置に戻した後は、何もアニメーションさせない
@@ -590,12 +598,8 @@ function updateSleepers(now) {
 
 // 11. 光の粒の更新
 function updateParticles(dt) {
-  sparkCtx.clearRect(
-    0,
-    0,
-    canvasWidth,
-    canvasHeight
-  );
+  if (particlesDrawn) sparkCtx.clearRect(0, 0, canvasWidth, canvasHeight);
+  particlesDrawn = false;
 
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
@@ -642,6 +646,7 @@ function updateParticles(dt) {
       0, Math.PI * 2
     );
     sparkCtx.fill();
+    particlesDrawn = true;
   }
 }
 
@@ -937,8 +942,8 @@ function computeLayerPlan(type, event, priorEvents) {
   const oldFile = previous
     ? SCENE_IMAGES.routes[previous.choice].destination[type]
     : SCENE_IMAGES.initial[type];
-  const normalWidth = imageWidth(oldFile, layer.element);
-  const bridgeWidth = imageWidth(route.bridge[type], layer.element);
+  const normalWidth = imageWidth(oldFile);
+  const bridgeWidth = imageWidth(route.bridge[type]);
   if (normalWidth <= 0 || bridgeWidth <= 0) return null;
 
   const origin = previous ? previous.plans[type].bridgeEndScroll : 0;
@@ -993,8 +998,8 @@ function makeSynchronizedEvent(choice, requestedWorldX, tileIndex, priorEvents) 
   const oldNearFile = previous
     ? SCENE_IMAGES.routes[previous.choice].destination.platform
     : SCENE_IMAGES.initial.platform;
-  const nearNormalWidth = imageWidth(oldNearFile, platform);
-  const nearBridgeWidth = imageWidth(SCENE_IMAGES.routes[choice].bridge.platform, platform);
+  const nearNormalWidth = imageWidth(oldNearFile);
+  const nearBridgeWidth = imageWidth(SCENE_IMAGES.routes[choice].bridge.platform);
   if (nearNormalWidth <= 0 || nearBridgeWidth <= 0) return null;
 
   const preparation = Math.max(600, layout.width * transitionPrepareRatio);
@@ -1064,7 +1069,7 @@ function updateSceneBackgrounds() {
     const scrollX = sceneScrollAt(type, worldX);
     const visible = [];
     for (const segment of layer.segments) {
-      const width = imageWidth(segment.file, layer.element);
+      const width = imageWidth(segment.file);
       if (width <= 0 || segment.to <= scrollX || segment.from >= scrollX + layout.width) continue;
       const first = segment.repeat
         ? Math.floor((Math.max(scrollX, segment.from) - segment.origin) / width) : 0;
@@ -1161,7 +1166,7 @@ function engineSnapshot() {
   // Near scenery and rails share worldX, making this the common route reference.
   const pageFile = completed ? SCENE_IMAGES.routes[completed-1].destination.platform : SCENE_IMAGES.initial.platform;
   const pageOrigin = completed ? sceneHistory[completed-1].plans.platform.bridgeEndScroll : 0;
-  const pageWidth = imageWidth(pageFile, platform);
+  const pageWidth = imageWidth(pageFile);
   const running = movementEnabled || window.MemoRailExperience?.phase === "departing";
   return {ready:loadingFinished, worldX, height:layout.height, width:layout.width, speed:currentSpeed,brakingDistance:Math.max(0,currentSpeed)**2/(2*deceleration),motion:currentSpeed===0?"stopped":running?"running":"braking",
     oddPage:{number:completed*2+1,origin:pageOrigin,width:pageWidth,progress:pageWidth?((worldX-pageOrigin)%pageWidth+pageWidth)%pageWidth/pageWidth:0},

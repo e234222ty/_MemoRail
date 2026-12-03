@@ -18,7 +18,14 @@
     return [...selected].every(id=>available.has(id));
   }
   function hasWords(text){return /[\p{Letter}\p{Number}]/u.test(text);}
-  function characters(text){return typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(text)].map(x=>x.segment):Array.from(text);}
+  const graphemeSegmenter = typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('ja', {granularity:'grapheme'})
+    : null;
+  function characters(text){
+    return graphemeSegmenter
+      ? Array.from(graphemeSegmenter.segment(text), item => item.segment)
+      : Array.from(text);
+  }
   function characterCount(text){return characters(text).length;}
   function validateDraft(input){
     const raw={username:String(input.username||''),text:String(input.text||''),request:String(input.request||'')};
