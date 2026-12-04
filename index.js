@@ -1063,25 +1063,28 @@ function rebuildSceneTimelines() {
 
 // 17. 背景表示用パネル作成
 // 画面に見えるタイルだけを使い回す。背景の再描画・全画面clip-path更新を避ける。
-const backgroundOverlap = 0.5;
+// 画像の中心を基準に左右へ1pxずつ広げ、隣り合う画像を2px重ねる。
+const backgroundOverlap = 2;
 function updateSceneBackgrounds() {
   for (const [type, layer] of Object.entries(sceneLayers)) {
     const scrollX = sceneScrollAt(type, worldX);
     const visible = [];
+    const visibleLeft = scrollX - backgroundOverlap / 2;
+    const visibleRight = scrollX + layout.width + backgroundOverlap / 2;
     for (const segment of layer.segments) {
       const width = imageWidth(segment.file);
-      if (width <= 0 || segment.to <= scrollX || segment.from >= scrollX + layout.width) continue;
+      if (width <= 0 || segment.to <= visibleLeft || segment.from >= visibleRight) continue;
       const first = segment.repeat
-        ? Math.floor((Math.max(scrollX, segment.from) - segment.origin) / width) : 0;
+        ? Math.floor((Math.max(visibleLeft, segment.from) - segment.origin) / width) : 0;
       const last = segment.repeat
-        ? Math.ceil((Math.min(scrollX + layout.width, segment.to) - segment.origin) / width) - 1 : 0;
+        ? Math.ceil((Math.min(visibleRight, segment.to) - segment.origin) / width) - 1 : 0;
       for (let tile = first; tile <= last; tile++) {
         const start = segment.origin + tile * width;
         const left = Math.max(start, segment.from);
         const right = Math.min(start + width, segment.to);
         if (right <= left) continue;
         visible.push({file: segment.file, width, left, crop: start - left,
-          span: right - left, repeat: segment.repeat, mirror: type === "sky" && segment.repeat && Math.abs(tile % 2) === 1});
+          span: right - left, mirror: type === "sky" && segment.repeat && Math.abs(tile % 2) === 1});
       }
     }
     while (layer.element.children.length < visible.length) {
@@ -1093,16 +1096,18 @@ function updateSceneBackgrounds() {
     while (layer.element.children.length > visible.length) layer.element.lastElementChild.remove();
     visible.forEach((tile, i) => {
       const panel = layer.element.children[i];
-      const key = `${tile.file}:${tile.width}:${tile.span}:${tile.crop}:${tile.repeat}`;
+      const key = `${tile.file}:${tile.width}:${tile.span}:${tile.crop}`;
       if (panel.tileKey !== key) {
         panel.tileKey = key;
         panel.style.backgroundImage = `url("${tile.file}")`;
         panel.style.backgroundSize = `${tile.width}px 100%`;
-        panel.style.backgroundRepeat = tile.repeat ? "repeat-x" : "no-repeat";
+        panel.style.backgroundRepeat = "no-repeat";
         panel.style.backgroundPositionX = `${tile.crop}px`;
-        panel.style.width = `${tile.span + (tile.repeat ? backgroundOverlap : 0)}px`;
+        panel.style.width = `${tile.span}px`;
       }
-      panel.style.transform = `translate3d(${tile.left - scrollX}px, 0, 0)${tile.mirror ? " scaleX(-1)" : ""}`;
+      // 描画幅だけを広げる。背景の切り替え位置と移動速度は元の幅で計算する。
+      const scaleX = (tile.mirror ? -1 : 1) * (1 + backgroundOverlap / tile.span);
+      panel.style.transform = `translate3d(${tile.left - scrollX}px, 0, 0) scaleX(${scaleX})`;
     });
   }
 }
