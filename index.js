@@ -669,7 +669,8 @@ function renderTrainPosition() {
 
 
 function updateTrain(dt = 1) {
-  const phase = window.MemoRailExperience?.phase;
+  const journey = window.MemoRailExperience;
+  const phase = journey?.phase;
 
   if (phase === "departing") {
     // 夜景と線路を固定し、列車だけを右へ進める
@@ -690,10 +691,12 @@ function updateTrain(dt = 1) {
 
   const direction =
     movementEnabled && (!phase || phase === "travel")
-      ? Number(heldDriveKeys.has("KeyD"))
-        - Number(heldDriveKeys.has("KeyA"))
+      ? Number(heldDriveKeys.has("KeyD") || heldDriveKeys.has("ArrowRight"))
+        - Number(heldDriveKeys.has("KeyA") || heldDriveKeys.has("ArrowLeft"))
       : 0;
 
+  const departureTarget = journey?.departureTarget;
+  const departureWorld = departureTarget == null ? Infinity : departureTarget * (layout.height / 1080);
   let remaining = dt;
 
   while (remaining > 0.000001) {
@@ -746,6 +749,13 @@ function updateTrain(dt = 1) {
     if (trainX < -trainRange) {
       worldX += trainX + trainRange;
       trainX = -trainRange;
+    }
+
+    // 以前の停車地点で夜景を固定し、そのまま自動走行へ切り替える。
+    if (worldX >= departureWorld && currentSpeed > 0) {
+      worldX = departureWorld;
+      journey.depart();
+      break;
     }
 
     // オープニング時の列車位置を更新
@@ -814,11 +824,12 @@ function handleJourneyKeyDown(event) {
     if (!event.repeat) window.MemoRailExperience.start();
   }
   if (window.MemoRailExperience?.phase !== "travel" || !movementEnabled) return;
-  if (event.code !== "KeyA" && event.code !== "KeyD") return;
+  const isLetterDriveKey = event.code === "KeyA" || event.code === "KeyD";
+  if (!isLetterDriveKey && event.code !== "ArrowLeft" && event.code !== "ArrowRight") return;
   event.preventDefault();
   if (!event.repeat) {
     heldDriveKeys.add(event.code);
-    driveKeyPresses.add(event.code);
+    if (isLetterDriveKey) driveKeyPresses.add(event.code);
   }
 }
 document.addEventListener("keydown", handleJourneyKeyDown, true);
