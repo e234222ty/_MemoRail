@@ -345,6 +345,7 @@ function measureLayout() {
   if (oldHeight > 1 && Math.abs(worldRect.height - oldHeight) > 0.01) {
     const factor = worldRect.height / oldHeight;
     worldX *= factor;
+    trainX = Math.max(trainX, -worldX);
     for (const event of sceneHistory) {
       for (const key of ["requestWorld", "lockWorldX", "startWorldX", "bridgeEndWorldX", "settleEndWorldX", "endWorldX"])
         event[key] *= factor;
@@ -739,6 +740,14 @@ function updateTrain(dt = 1) {
       distance -= openingAdvance;
     }
 
+    // 背景と列車の移動量の合計が0になる位置で後退を止める。
+    const position = worldX + trainX;
+    if (distance < 0 && position + distance <= 0) {
+      distance = -position;
+      currentSpeed = 0;
+      remaining = 0;
+    }
+
     trainX += distance;
 
     if (trainX > trainRange) {
@@ -802,6 +811,7 @@ function animate(now) {
   updateSleepers(now);
   updateParticles(dt);
   updateJourneyUI(now);
+  window.MemoRailExperience?.updateTravelMarker?.(worldX + trainX, layout.height);
 
   requestAnimationFrame(animate);
 }
@@ -1184,7 +1194,7 @@ function engineSnapshot() {
   const pageOrigin = completed ? sceneHistory[completed-1].plans.platform.bridgeEndScroll : 0;
   const pageWidth = imageWidth(pageFile);
   const running = movementEnabled || window.MemoRailExperience?.phase === "departing";
-  return {ready:loadingFinished, worldX, height:layout.height, width:layout.width, speed:currentSpeed,brakingDistance:Math.max(0,currentSpeed)**2/(2*deceleration),motion:currentSpeed===0?"stopped":running?"running":"braking",
+  return {ready:loadingFinished, worldX, trainPosition:worldX+trainX, height:layout.height, width:layout.width, speed:currentSpeed,brakingDistance:Math.max(0,currentSpeed)**2/(2*deceleration),motion:currentSpeed===0?"stopped":running?"running":"braking",
     oddPage:{number:completed*2+1,origin:pageOrigin,width:pageWidth,progress:pageWidth?((worldX-pageOrigin)%pageWidth+pageWidth)%pageWidth/pageWidth:0},
     scene:completed, requestedScene:sceneHistory.length, inTransit:!!last && worldX < last.bridgeEndWorldX,
     arrivalWorld:completed ? sceneHistory[completed-1].bridgeEndWorldX : 0,

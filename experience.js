@@ -53,6 +53,8 @@
   let analysisTimer=null,warmupRequested=false,submittedAt=0,readyBeforeSubmit=false;
   let activeAnalysis=null;
   let stopTarget=null;
+  const checkpointPositions=[0];
+  let markerTarget=null;
   let departureAnimation=null;
 
   const views={
@@ -86,7 +88,7 @@
       closingVideo.removeAttribute('src');
       closingVideo.load();
     }
-    departureAnimation?.cancel();departureAnimation=null;departureFade.style.opacity='';closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;window.MemoRailStartSilhouette?.restore();setPhase('start');startButton.focus({preventScroll:true});}
+    departureAnimation?.cancel();departureAnimation=null;departureFade.style.opacity='';closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;checkpointPositions.length=1;markerTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;window.MemoRailStartSilhouette?.restore();setPhase('start');startButton.focus({preventScroll:true});}
   function depart() {
     const step=flow[index];
     if(phase!=='travel'||step?.view!=='outro')return;
@@ -124,7 +126,7 @@
       if(renderId===playbackId)showClosingMessage();
     });
   }
-  function next(){closeDialog();editTrail=[];stopTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());showCheckpoint(index,true);setPhase('travel');engine.resume();}
+  function next(){closeDialog();editTrail=[];stopTarget=null;markerTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());showCheckpoint(index,true);setPhase('travel');engine.resume();}
   function confirm(){
     if(currentView==='memory'){
       const form=document.getElementById('memoryForm');form.dataset.submitted='true';
@@ -336,7 +338,7 @@
     return first+Math.max(0,Math.ceil((minimum-first)/width))*width;
   }
 
-  function updateTravelMarker(state, step, scale) {
+  function updateTravelTarget(state, step, scale) {
     let target=stopTarget;
     if(target===null&&state.scene===step.scene){
       target=pageStop(step,(state.oddPage?.origin||0)/scale,(state.oddPage?.width||0)/scale)
@@ -351,9 +353,21 @@
       target=pageStop(step,arrival/scale,width)
         ?? Math.max(stepAnchor,arrival/scale)+(step.distance||0);
     }
-    const distance=target-stepAnchor;
-    const fraction=distance>0?Math.max(0,Math.min(1,(normalize(state)-stepAnchor)/distance)):1;
-    setCheckpointPosition(index+fraction);
+    markerTarget=target;
+  }
+
+  function updateTravelMarker(trainPosition, height) {
+    if(phase!=='travel'&&phase!=='braking')return;
+
+    // 通過済みの区間は、実際に停車した地点を使って現在地を表示する。
+    const position=trainPosition/(height/1080);
+    let section=index;
+    while(section>0&&position<checkpointPositions[section])section--;
+
+    const start=checkpointPositions[section];
+    const end=section<index?checkpointPositions[section+1]:markerTarget;
+    const fraction=end>start?Math.max(0,Math.min(1,(position-start)/(end-start))):0;
+    setCheckpointPosition(section+fraction);
   }
 
   function update(_now,state){
@@ -389,10 +403,11 @@
       }
     }
     if((phase==='travel'||phase==='braking')&&flow[index]){
-      updateTravelMarker(state,flow[index],state.height/1080);
+      updateTravelTarget(state,flow[index],state.height/1080);
     }
     if(wasBraking&&phase==='braking'&&Math.abs(state.speed||0)<0.001){
       const step=flow[index];
+      checkpointPositions[index+1]=state.trainPosition/(state.height/1080);
       setPhase('panel');
       renderView(step.view,step);
     }
@@ -408,7 +423,7 @@
   window.MemoRailExperience=Object.freeze({
     get phase(){return phase;},
     get departureTarget(){return phase==='travel'&&flow[index]?.view==='outro'?stopTarget:null;},
-    start,reset,update,depart
+    start,reset,update,updateTravelMarker,depart
   });
   setPhase('start');
 })();

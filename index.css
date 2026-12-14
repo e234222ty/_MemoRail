@@ -622,7 +622,6 @@ body {
   border-radius: 50%;
   background: #315f59;
   box-shadow: 0 0 0 1px #315f59;
-  transition: left 100ms linear;
 }
 
 .checkpoint-travel-marker span {
@@ -641,12 +640,6 @@ body {
 
 #world:is([data-phase="travel"],[data-phase="braking"]) .checkpoint-travel-marker {
   display: block;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .checkpoint-travel-marker {
-    transition: none;
-  }
 }
 
 .journey-progress:not([hidden]) ~ .experience-dialog {
