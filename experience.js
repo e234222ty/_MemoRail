@@ -4,6 +4,7 @@
   const world=document.getElementById('world'), startScreen=document.getElementById('startScreen'), startButton=document.getElementById('startButton');
   const dialog=document.getElementById('experienceDialog'), content=document.getElementById('experienceContent');
   const departureFade=document.getElementById('departureFade');
+  const closingVideo=document.getElementById('closingVideo');
   const flow=config.steps;
   const progress=document.getElementById('journeyProgress');
   const progressSummary=document.getElementById('journeyProgressSummary');
@@ -63,7 +64,8 @@
       </form>`,
     words:`<div class="word-selection-head"><span>${wordSelectionRange}選択</span><span id="selectionCount">0 / ${MAX_SELECTED_WORDS}個</span></div><div id="analysisStatus" role="status"></div><div id="wordChoices" class="word-choices" role="group" aria-label="文章の中から消す単語を${wordSelectionRange}選択"></div><p id="wordError" class="form-error" aria-live="polite"></p><button type="button" id="retryAnalysis" class="text-button" hidden>解析をもう一度試す</button><button type="button" id="editMemory" class="text-button">入力を修正する</button>`,
     preview:`<div class="postcard-wrap"><canvas id="postcardCanvas" width="1749" height="1182" role="img" aria-label="入力した思い出を反映したポストカード"></canvas><p id="postcardStatus" class="postcard-status" role="status">ポストカードを用意しています…</p><button type="button" id="postcardRetry" class="postcard-retry" hidden>もう一度読み込む</button></div><p id="postcardText" class="visually-hidden"></p><div class="card-tools"><button id="editWords" class="text-button" type="button">言葉を選び直す</button></div>`,
-    outro:`<div class="receive-instructions"><p>あなたの思い出が誰かに届きました</p><p>メッセージ</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p>`
+    outro:`<div class="receive-instructions"><p>あなたの思い出が誰かに届きました</p><p>メッセージ</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p>`,
+    closing:`<p id="closingMessage" class="closing-message"></p>`
   };
   for(let i=0;i<flow.length;i++){
     if(!Object.hasOwn(views,flow[i].view)||flow[i].scene<0||flow[i].scene>3||(i&&flow[i].scene<flow[i-1].scene))throw new Error('案内設定のviewまたはsceneを確認してください。');
@@ -77,7 +79,14 @@
   function normalize(state){return state.worldX/(state.height/1080);}
   function closeDialog(){if(dialog.open)dialog.close();currentView='';renderId++;}
   function start(){if(phase!=='start'||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');}
-  function reset(){departureAnimation?.cancel();departureAnimation=null;departureFade.style.opacity='';closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;window.MemoRailStartSilhouette?.restore();setPhase('start');startButton.focus({preventScroll:true});}
+  function reset(){
+    if(closingVideo.hasAttribute('src')){
+      closingVideo.hidden=true;
+      closingVideo.pause();
+      closingVideo.removeAttribute('src');
+      closingVideo.load();
+    }
+    departureAnimation?.cancel();departureAnimation=null;departureFade.style.opacity='';closeDialog();engine.reset();clearTimeout(analysisTimer);analysisTimer=null;draft={username:'',text:'',request:''};registeredAt=null;tokens=[];selected.clear();analysisId++;analysis={text:'',status:'idle',message:''};submittedAt=0;readyBeforeSubmit=false;delete world.dataset.wordTiming;editTrail=[];stopTarget=null;index=-1;stepAnchor=0;content.replaceChildren();startScreen.hidden=false;window.MemoRailStartSilhouette?.restore();setPhase('start');startButton.focus({preventScroll:true});}
   function depart() {
     const step=flow[index];
     if(phase!=='travel'||step?.view!=='outro')return;
@@ -100,6 +109,21 @@
       renderView(step.view,step);
     };
   }
+  function showClosingMessage(event){
+    if(phase!=='closing-video')return;
+    if(event?.type!=='ended')closingVideo.hidden=true;
+    setPhase('panel');
+    renderView('closing',config.closingMessage);
+  }
+  function playClosingVideo(){
+    closeDialog();
+    setPhase('closing-video');
+    closingVideo.hidden=false;
+    const playbackId=renderId;
+    closingVideo.play().catch(()=>{
+      if(renderId===playbackId)showClosingMessage();
+    });
+  }
   function next(){closeDialog();editTrail=[];stopTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());showCheckpoint(index,true);setPhase('travel');engine.resume();}
   function confirm(){
     if(currentView==='memory'){
@@ -114,6 +138,10 @@
     if(currentView==='words'&&(analysis.status!=='ready'||!words.validSelection(tokens,selected)))return;
     if(editTrail.length){renderView(editTrail.pop(),flow[index]);return;}
     if(currentView==='outro'){
+      playClosingVideo();
+      return;
+    }
+    if(currentView==='closing'){
       reset();
       return;
     }
@@ -123,11 +151,11 @@
   function renderView(view,step){
     engine.pause();renderId++;currentView=view;
     const subtitle=view==='guide'?(step.description||''):'';
-    const restartControl=view==='outro'?'':'<div class="panel-topline"><button type="button" id="dialogRestart" class="dialog-restart" aria-label="スタート画面へ戻る">スタートへ ↺</button></div>';
+    const restartControl=view==='outro'||view==='closing'?'':'<div class="panel-topline"><button type="button" id="dialogRestart" class="dialog-restart" aria-label="スタート画面へ戻る">スタートへ ↺</button></div>';
     content.innerHTML=`${restartControl}<h2 id="experienceTitle"></h2><p id="experienceSubtitle" class="panel-description"></p><div class="panel-body">${views[view]}</div><div class="panel-actions"><button type="button" id="experienceConfirm" class="confirm-button"></button></div>`;
     const isInputView=view==='memory'||view==='words';
     const viewStep=step.view!==view&&isInputView?(flow.find(item=>item.view===view)||step):step;
-    showCheckpoint(flow.indexOf(viewStep)+1);
+    if(view!=='closing')showCheckpoint(flow.indexOf(viewStep)+1);
     const title=viewStep.title;
     const heading=document.getElementById('experienceTitle'),description=document.getElementById('experienceSubtitle');
     heading.textContent=title||'旅の案内';
@@ -138,6 +166,8 @@
     document.getElementById('experienceConfirm').addEventListener('click',confirm);
     document.getElementById('dialogRestart')?.addEventListener('click',reset);
     dialog.dataset.view=view;
+    if(view==='outro')closingVideo.src=config.closingMessage.video;
+    if(view==='closing')document.getElementById('closingMessage').textContent=step.text;
     if(view==='guide'){
       (step.notes||[]).forEach((text,i)=>{const item=document.createElement('div');item.className='guide-step';const number=document.createElement('span');number.textContent=String(i+1).padStart(2,'0');const label=document.createElement('p');label.textContent=text;item.append(number,label);document.getElementById('guideNotes').appendChild(item);});
     }
@@ -373,6 +403,8 @@
   document.getElementById('resetButton').addEventListener('click',reset);
   document.getElementById('logo').addEventListener('click',event=>{event.preventDefault();reset();});
   dialog.addEventListener('cancel',event=>event.preventDefault());
+  closingVideo.addEventListener('ended',showClosingMessage);
+  closingVideo.addEventListener('error',showClosingMessage);
   window.MemoRailExperience=Object.freeze({
     get phase(){return phase;},
     get departureTarget(){return phase==='travel'&&flow[index]?.view==='outro'?stopTarget:null;},

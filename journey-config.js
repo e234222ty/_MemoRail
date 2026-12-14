@@ -8,8 +8,16 @@ window.MEMORAIL_JOURNEY = {
     {id:'memory', view:'memory', scene:0, stopAt:1, title:'思い出を入力してください', confirmLabel:'次へ'},
     {id:'words', view:'words', scene:1, stopAt:1, title:'文章の中から消す単語を選んでください', confirmLabel:'次へ'},
     {id:'preview', view:'preview', scene:2, stopAt:1, title:'あなたの思い出はこのような形で誰かに届きます', confirmLabel:'決定'},
-    {id:'farewell', view:'outro', scene:3, stopAt:1, title:'だれかの思い出が、届きました。', confirmLabel:'決定'}
+    {id:'farewell', view:'outro', scene:3, stopAt:1, title:'だれかの思い出が、届きました。', confirmLabel:'次へ'}
   ],
+  // 動画再生後に表示するメッセージ。文面が決まったらここを変更してください。
+  closingMessage: {
+    view:'closing',
+    video:'./images/last_fade.mp4',
+    title:'旅はここでおしまいです。',
+    text:'MemoRailをご体験いただき、ありがとうございます。',
+    confirmLabel:'スタート画面へ戻る'
+  },
   // 現段階は架空の体験用サンプル。登録日時も確認用の架空データです。入力内容を外部に送信しません。
   receivedMemories: [
     {username:'夕空の旅人',registeredAt:'2026-11-16T08:30:00+09:00',request:'今日の帰り道に、空の色を少しだけ見上げてみてください。', text:'いつもより少し遠回りした帰り道。川沿いのベンチで、空がオレンジから青に変わるまで話していた。何を話したかは忘れたけれど、あの日の風のやさしさは、今も覚えている。'},
