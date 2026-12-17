@@ -821,6 +821,7 @@ function animate(now) {
 const driveKeyPresses = new Set();
 
 function handleJourneyKeyDown(event) {
+  if (window.MemoRailLocalFiles && !window.MemoRailLocalFiles.isReady) return;
   if (event.repeat && driveKeyPresses.has(event.code)) {
     event.preventDefault();
     return;
