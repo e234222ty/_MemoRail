@@ -1,0 +1,3 @@
+# AR files contain participant memories; keep them local.
+*
+!.gitignore

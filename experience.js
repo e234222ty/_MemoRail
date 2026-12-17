@@ -49,6 +49,7 @@
   const wordSelectionRange=`${MIN_SELECTED_WORDS}〜${MAX_SELECTED_WORDS}個`;
   let phase='start', index=-1, stepAnchor=0, currentView='', editTrail=[], renderId=0;
   let draft={username:'',text:'',request:''}, registeredAt=null, tokens=[], selected=new Set();
+  let previewAR=null,arGenerationBusy=false;
   let analysis={text:'',status:'idle',message:''},analysisId=0;
   let analysisTimer=null,warmupRequested=false,submittedAt=0,readyBeforeSubmit=false;
   let activeAnalysis=null;
@@ -80,8 +81,10 @@
   }
   function normalize(state){return state.worldX/(state.height/1080);}
   function closeDialog(){if(dialog.open)dialog.close();currentView='';renderId++;}
-  function start(){if(phase!=='start'||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');}
+  function start(){if(phase!=='start'||!window.MemoRailLocalFiles.isReady||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');}
   function reset(){
+    if(arGenerationBusy)return;
+    previewAR=null;
     if(closingVideo.hasAttribute('src')){
       closingVideo.hidden=true;
       closingVideo.pause();
@@ -139,6 +142,11 @@
     }
     if(currentView==='words'&&(analysis.status!=='ready'||!words.validSelection(tokens,selected)))return;
     if(editTrail.length){renderView(editTrail.pop(),flow[index]);return;}
+    if(currentView==='preview'){
+      if(arGenerationBusy||!previewAR)return;
+      if(previewAR.saved){next();return;}
+      generateAR();return;
+    }
     if(currentView==='outro'){
       playClosingVideo();
       return;
@@ -188,11 +196,12 @@
       renderWordChoices();
     }
     if(view==='preview'){
+      previewAR=null;
       const memory={...draft,text:words.project(tokens,selected),parts:words.postcardParts(tokens,selected),registeredAt,recipientUsername:'',receivedAt:null};
       const canvas=document.getElementById('postcardCanvas');
       document.getElementById('postcardRetry').addEventListener('click',()=>drawPostcard(canvas,memory));
       drawPostcard(canvas,memory);
-      document.getElementById('editWords').addEventListener('click',()=>edit('words'));
+      document.getElementById('editWords').addEventListener('click',()=>{if(!arGenerationBusy)edit('words');});
     }
     if(!dialog.open)dialog.showModal();
     // 入力画面では、走行キーの文字が入力されないようダイアログの枠にフォーカスする。
@@ -316,7 +325,8 @@
     try{
       const assets=await window.MemoRailPostcard.load();
       if(version!==renderId||!canvas.isConnected)return;
-      window.MemoRailPostcard.draw(canvas,memory,assets,words.characters);
+      const {body}=window.MemoRailPostcard.draw(canvas,memory,assets,words.characters);
+      previewAR={canvas,body,result:null,saved:false,id:null};
       document.getElementById('postcardText').textContent=window.MemoRailPostcard.describe(memory);
       canvas.hidden=false;canvas.setAttribute('aria-busy','false');confirm.disabled=false;
       if(document.activeElement===retry)confirm.focus({preventScroll:true});
@@ -326,8 +336,44 @@
       if(version!==renderId||!canvas.isConnected)return;
       console.warn('Postcard rendering failed.',error);
       canvas.setAttribute('aria-busy','false');
-      status.setAttribute('role','alert');status.textContent='ポストカードを表示できませんでした。';
+      status.setAttribute('role','alert');status.textContent='ポストカードを表示できませんでした。'+(error?.message||'');
       retry.hidden=false;retry.disabled=false;
+    }
+  }
+  async function generateAR(){
+    if(arGenerationBusy||!previewAR||previewAR.saved)return;
+    const version=renderId,data=previewAR;
+    const confirmButton=document.getElementById('experienceConfirm');
+    const status=document.getElementById('postcardStatus');
+    const editButton=document.getElementById('editWords'),restart=document.getElementById('dialogRestart');
+    arGenerationBusy=true;
+    confirmButton.disabled=true;confirmButton.textContent=data.result?'保存中…':'生成中…';editButton.disabled=true;if(restart)restart.disabled=true;
+    status.hidden=false;status.setAttribute('role','status');status.textContent='AR用のデータを生成しています…';
+    try{
+      if(!window.MemoRailARGenerator)throw new Error('AR生成プログラムが読み込まれていません。更新ファイルをご確認ください。');
+      const local=window.MemoRailLocalFiles;
+      await local.ensureWritable();
+      if(!data.id)data.id=local.newId();
+      if(!data.result)data.result=await window.MemoRailARGenerator.generate(data.canvas,data.body,message=>{
+        if(version===renderId)status.textContent=message;
+      });
+      if(version===renderId){status.textContent='AR用データをPCに保存しています…';confirmButton.textContent='保存中…';}
+      const folder=await local.save(data.result,data.id);
+      data.saved=true;
+      if(version===renderId){
+        status.textContent='AR用データを保存しました。'+folder;
+        confirmButton.textContent='次へ';
+      }
+    }catch(error){
+      console.error('AR data generation or storage failed.',error);
+      if(version===renderId){
+        status.setAttribute('role','alert');
+        status.textContent=(data.result?'AR用データを保存できませんでした。':'AR用データの生成に失敗しました。')+(error?.message||'もう一度お試しください。');
+        confirmButton.textContent=data.result?'もう一度保存する':'もう一度生成する';
+      }
+    }finally{
+      arGenerationBusy=false;
+      if(version===renderId){confirmButton.disabled=false;editButton.disabled=data.saved;if(restart)restart.disabled=false;}
     }
   }
   function pageStop(step, origin, width) {
@@ -371,8 +417,8 @@
   }
 
   function update(_now,state){
-    startButton.disabled=!state.ready;
-    if(state.ready&&!warmupRequested){
+    startButton.disabled=!state.ready||!window.MemoRailLocalFiles.isReady;
+    if(state.ready&&window.MemoRailLocalFiles.isReady&&!warmupRequested){
       warmupRequested=true;
       window.MemoRailMorphology.warmup().catch(()=>{});
     }

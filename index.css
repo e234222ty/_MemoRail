@@ -305,7 +305,7 @@ body {
 @media(max-width:700px){.experience-dialog[data-view="memory"]{width:calc(100% - 24px)}.memory-field{margin-top:15px}.memory-field label{font-size:.875rem}.memory-field .field-limit{margin-left:4px}}
 
 /* Supplied ticket design. The canvas keeps its original image proportions. */
-@font-face{font-family:"MemoRail Hand";src:url("fonts/KleeOne-Regular.woff") format("woff");font-style:normal;font-weight:400;font-display:swap}
+
 .postcard-wrap{background:#7e292d;padding:0;border:0;border-radius:3px;overflow:hidden}
 .postcard-wrap canvas{width:100%;height:auto;max-height:none;box-shadow:none;aspect-ratio:1749 / 1182}
 .postcard-wrap canvas[hidden],.postcard-status[hidden]{display:none}
@@ -354,19 +354,8 @@ body {
 /* Scene and page indicators have been removed from the experience. */
 .experience-dialog .panel-topline{justify-content:flex-end}
 
-@font-face {
-  font-family: "MemoRail Charifont";
-  src: url("fonts/Charifont.otf") format("opentype"),
-       local("Charifont Regular"), local("Charifont-Regular"), local("Charifont");
-  font-style: normal;
-  font-weight: 400;
-}
-@font-face {
-  font-family: "MemoRail Kinkakuji";
-  src: local("Kinkakuji-Normal"), url("fonts/Kinkakuji-Normal.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-}
+
+
 
 .postcard-retry {
   display:block;
@@ -661,10 +650,14 @@ body {
   }
 }
 
-@font-face {
-  font-family: "Cutive Mono";
-  src: url("fonts/cutive-mono-latin-400-normal.woff") format("woff");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
+
+
+
+/* One-time study operator setup; no change to normal experience screens. */
+#localSetup{box-sizing:border-box;width:min(490px,calc(100% - 32px));border:1px solid #b8c6af;border-radius:10px;background:#fffdf6;color:#314d55;padding:28px;line-height:1.8;box-shadow:0 10px 50px #192d3033}
+#localSetup::backdrop{background:#24372c70}
+#localSetup h2{font-size:1.25rem;margin:0 0 16px;color:#405d54}
+#localSetup p{font-size:.9375rem;margin:10px 0}
+#localChooseFolder{display:block;font:inherit;cursor:pointer;background:#506e63;color:#fffdf6;border:0;border-radius:6px;padding:12px 18px;margin:20px 0 8px}
+#localChooseFolder:disabled{opacity:.6;cursor:wait}
+#localSetupStatus:empty{display:none}

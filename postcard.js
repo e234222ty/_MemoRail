@@ -18,6 +18,8 @@
   };
   // This entire region is copied 1:1 from the supplied image, never generated.
   const qr={x:1415,y:937,width:220,height:158};
+  // Exclude the top fields that will change when the card is received.
+  const target=Object.freeze({x:0,y:306,width:WIDTH,height:HEIGHT-306});
   const dateFormatter=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric'});
   function dateLabel(value,suffix=''){
     if(value==null||value==='')return '';
@@ -119,13 +121,36 @@
     canvas.dataset.render=JSON.stringify({template:'Postcard0.ai',width:WIDTH,height:HEIGHT,sender:memory.username,recipient:memory.recipientUsername||'',departure,arrival,body:{size:body.size,lines:body.lines.length,erased:body.erased},erasure:'illustrator-mask',request:{size:request.size,lines:request.lines.length},qr:'original'});
     return {body,request};
   }
-  function loadImage(src){
-    return new Promise((resolve,reject)=>{
+  function cropTarget(canvas){
+    if(canvas.width!==WIDTH||canvas.height!==HEIGHT)throw new Error('ポストカードの画像サイズが一致しません。');
+    const result=root.document.createElement('canvas');
+    result.width=target.width;result.height=target.height;
+    const ctx=result.getContext('2d');
+    ctx.drawImage(canvas,target.x,target.y,target.width,target.height,0,0,target.width,target.height);
+    return result;
+  }
+  function drawOverlay(body,color='#c92323'){
+    if(!body?.glyphs||!body.erased)throw new Error('復元する文字がありません。');
+    const canvas=root.document.createElement('canvas');
+    canvas.width=target.width;canvas.height=target.height;
+    const ctx=canvas.getContext('2d');
+    ctx.font=`${body.size}px ${hand}`;
+    ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle=color;
+    for(const char of body.glyphs)if(char.erased)ctx.fillText(char.text,char.x-target.x,char.y-target.y);
+    return canvas;
+  }
+  async function loadImage(src){
+    // A file:// image would taint a canvas. Use a File from the chosen
+    // directory, converted to a same-origin Blob URL, for exportable pixels.
+    const file=await root.MemoRailLocalFiles.getFile(src);
+    const url=URL.createObjectURL(file);
+    try{return await new Promise((resolve,reject)=>{
       const image=new Image();
-      image.onload=()=>resolve(image);
-      image.onerror=()=>reject(new Error(`Postcard image failed to load: ${src}`));
-      image.src=src;
-    });
+      const timer=setTimeout(()=>{image.onload=image.onerror=null;reject(new Error(`画像の読み込みがタイムアウトしました：${src}`));},20000);
+      image.onload=()=>{clearTimeout(timer);resolve(image);};
+      image.onerror=()=>{clearTimeout(timer);reject(new Error(`画像ファイルが見つからないか読み込めません：${src}`));};
+      image.src=url;
+    });}finally{URL.revokeObjectURL(url);}
   }
   async function fontAvailable(family,sample){
     try{
@@ -153,6 +178,6 @@
     });
     return ready;
   }
-  const api=Object.freeze({draw,load,layoutBody,dateLabel,describe,boxes,qr,width:WIDTH,height:HEIGHT});
+  const api=Object.freeze({draw,load,layoutBody,dateLabel,describe,boxes,qr,target,cropTarget,drawOverlay,width:WIDTH,height:HEIGHT});
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MemoRailPostcard=api;
 })(typeof window!=='undefined'?window:globalThis);
