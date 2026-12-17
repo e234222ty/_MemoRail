@@ -4,6 +4,7 @@
   const world=document.getElementById('world'), startScreen=document.getElementById('startScreen'), startButton=document.getElementById('startButton');
   const dialog=document.getElementById('experienceDialog'), content=document.getElementById('experienceContent');
   const departureFade=document.getElementById('departureFade');
+  const closingScene=document.getElementById('closingScene');
   const closingVideo=document.getElementById('closingVideo');
   const flow=config.steps;
   const progress=document.getElementById('journeyProgress');
@@ -57,6 +58,7 @@
   const checkpointPositions=[0];
   let markerTarget=null;
   let departureAnimation=null;
+  let closingTransition=null;
 
   const views={
     guide:`<div class="guide-steps" id="guideNotes"></div>`,
@@ -85,8 +87,10 @@
   function reset(){
     if(arGenerationBusy)return;
     previewAR=null;
+    closingTransition?.cancel();
+    closingTransition=null;
+    setClosingSceneVisible(false);
     if(closingVideo.hasAttribute('src')){
-      closingVideo.hidden=true;
       closingVideo.pause();
       closingVideo.removeAttribute('src');
       closingVideo.load();
@@ -114,20 +118,39 @@
       renderView(step.view,step);
     };
   }
-  function showClosingMessage(event){
-    if(phase!=='closing-video')return;
-    if(event?.type!=='ended')closingVideo.hidden=true;
-    setPhase('panel');
-    renderView('closing',config.closingMessage);
+  function setClosingSceneVisible(visible) {
+    closingScene.hidden = !visible;
+    if (!visible) closingScene.classList.remove('is-playing');
+    window.MemoRailStartSilhouette?.updateClosingSlideshow();
   }
-  function playClosingVideo(){
-    closeDialog();
-    setPhase('closing-video');
-    closingVideo.hidden=false;
-    const playbackId=renderId;
-    closingVideo.play().catch(()=>{
-      if(renderId===playbackId)showClosingMessage();
+  function showClosingMessage(event) {
+    if (phase !== 'closing-video') return;
+    if (event?.type !== 'ended') setClosingSceneVisible(false);
+    setPhase('panel');
+    renderView('closing', config.closingMessage);
+  }
+  function playClosingVideo() {
+    if (phase !== 'panel') return;
+    setPhase('closing-transition');
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350;
+    const animation = dialog.animate([{opacity: 1}, {opacity: 0}], {
+      duration, easing: 'ease-in', fill: 'forwards'
     });
+    closingTransition = animation;
+    animation.onfinish = () => {
+      if (closingTransition !== animation) return;
+      closingTransition = null;
+      closeDialog();
+      animation.cancel();
+      setPhase('closing-video');
+      setClosingSceneVisible(true);
+      const playbackId = renderId;
+      closingVideo.play().then(() => {
+        if (renderId === playbackId) closingScene.classList.add('is-playing');
+      }, () => {
+        if (renderId === playbackId) showClosingMessage();
+      });
+    };
   }
   function next(){closeDialog();editTrail=[];stopTarget=null;markerTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());showCheckpoint(index,true);setPhase('travel');engine.resume();}
   function confirm(){

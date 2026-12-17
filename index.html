@@ -5,7 +5,7 @@
 <meta name="description" content="MemoRail">
 <meta name="theme-color" content="#edece2"><title>MemoRail</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232b3f4a'/%3E%3Ctext x='7' y='29' font-size='29' fill='%23f1d49c'%3EM%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="index.css?v=local-open-1"><script src="local-files.js?v=local-open-1" defer></script><script src="journey-config.js?v=closing-message-1" defer></script><script src="index.js?v=local-open-1" defer></script><script src="memory-model.js?v=original-images-1" defer></script><script src="postcard.js?v=local-open-1" defer></script><script src="memory-registration.js?v=local-open-1" defer></script><script src="morphology-client.js?v=local-open-1" defer></script><script src="experience.js?v=local-open-1" defer></script>
+<link rel="stylesheet" href="index.css?v=closing-fade-1"><script src="local-files.js?v=local-open-1" defer></script><script src="journey-config.js?v=closing-message-1" defer></script><script src="index.js?v=local-open-1" defer></script><script src="memory-model.js?v=original-images-1" defer></script><script src="postcard.js?v=local-open-1" defer></script><script src="memory-registration.js?v=local-open-1" defer></script><script src="morphology-client.js?v=local-open-1" defer></script><script src="experience.js?v=closing-fade-1" defer></script>
 </head>
 <body data-server-no-reload>
 <main class="at-start" id="world" aria-label="MemoRail 時をめぐる列車の旅">
@@ -34,7 +34,14 @@
   <span class="portrait-label">だれか</span>
  </div>
  <div id="departureFade" aria-hidden="true"></div>
- <video id="closingVideo" preload="auto" muted playsinline hidden aria-hidden="true"></video>
+ <div id="closingScene" hidden aria-hidden="true">
+  <video id="closingVideo" preload="auto" muted playsinline></video>
+  <div id="closingSilhouettes" class="closing-silhouette">
+   <img class="start-silhouette is-visible" src="./images/SilhouettesRight/silhouette_jp_right_01.png" alt="" draggable="false" loading="lazy">
+   <img class="start-silhouette" alt="" draggable="false">
+   <span class="portrait-label">あなた</span>
+  </div>
+ </div>
  <div id="journeyProgress" class="journey-progress" hidden>
   <div class="journey-progress-track">
    <ol id="journeyCheckpoints" aria-label="旅の進み具合"></ol>
@@ -59,6 +66,8 @@
   const startScreen = document.getElementById("startScreen");
   const silhouette = document.getElementById("startSilhouettes");
   const nightSilhouettes = document.getElementById("nightSilhouettes");
+  const closingScene = document.getElementById("closingScene");
+  const closingSilhouettes = document.getElementById("closingSilhouettes");
   const interval = 2500;
   let departureDistance = null;
   let nightStop = null;
@@ -66,7 +75,7 @@
   let lastOffset = 0;
   let portraitExitDistance = 0;
 
-  function createSlideshow(container, direction, isActive) {
+  function createSlideshow(container, direction, isActive, randomizeOnStart = false) {
     const portraits = Array.from(container.querySelectorAll(".start-silhouette"));
     const directory = new URL(".", portraits[0].src);
     const imageNumbers = [1, null];
@@ -79,10 +88,14 @@
       timer = setTimeout(() => showNext(activeRun), interval);
     }
 
-    function showNext(activeRun) {
+    function showNext(activeRun, allowCurrent = false) {
       const candidates = Array.from({ length: 10 }, (_, index) => index + 1)
-        .filter(number => number !== imageNumbers[visibleLayer]);
+        .filter(number => allowCurrent || number !== imageNumbers[visibleLayer]);
       const number = candidates[Math.floor(Math.random() * candidates.length)];
+      if (number === imageNumbers[visibleLayer]) {
+        schedule(activeRun);
+        return;
+      }
       const file = `silhouette_jp_${direction}_${String(number).padStart(2, "0")}.png`;
       const nextLayer = 1 - visibleLayer;
       const nextPortrait = portraits[nextLayer];
@@ -109,7 +122,9 @@
       clearTimeout(timer);
       running = shouldRun;
       const activeRun = ++run;
-      if (running) schedule(activeRun);
+      if (!running) return;
+      if (randomizeOnStart) showNext(activeRun, true);
+      else schedule(activeRun);
     }
 
     return updatePlayback;
@@ -118,6 +133,7 @@
   const updateStartSlideshow = createSlideshow(silhouette, "right", () =>
     !startScreen.hidden || (departureDistance !== null && lastOffset < portraitExitDistance));
   const updateNightSlideshow = createSlideshow(nightSilhouettes, "left", () => !nightSilhouettes.hidden);
+  const updateClosingSlideshow = createSlideshow(closingSilhouettes, "right", () => !closingScene.hidden, true);
 
   function measurePortraitExit() {
     portraitExitDistance = silhouette.offsetLeft + silhouette.offsetWidth;
@@ -146,6 +162,7 @@
       updateNightSlideshow();
     },
     moveNight,
+    updateClosingSlideshow,
     move(distance) {
       if (departureDistance === null) return;
       const offset = Math.max(0, distance - departureDistance);
@@ -170,6 +187,7 @@
   document.addEventListener("visibilitychange", () => {
     updateStartSlideshow();
     updateNightSlideshow();
+    updateClosingSlideshow();
   });
   window.addEventListener("resize", measurePortraitExit);
   updateStartSlideshow();

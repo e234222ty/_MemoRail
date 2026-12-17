@@ -337,16 +337,38 @@ body {
   opacity: 0;
   pointer-events: none;
 }
-#closingVideo {
+#closingScene {
   position: absolute;
   inset: 0;
   z-index: 31;
+  opacity: 0;
+  pointer-events: none;
+}
+#closingScene.is-playing {
+  opacity: 1;
+  animation: closing-scene-fade-in 600ms ease-out;
+}
+@keyframes closing-scene-fade-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #closingScene.is-playing { animation: none; }
+}
+#closingVideo {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
-#closingVideo[hidden]{display:none}
 #world[data-phase="closing-video"] .app-header{visibility:hidden}
+.experience-dialog[data-view="outro"]::backdrop {
+  transition: background-color 350ms ease, backdrop-filter 350ms ease;
+}
+#world[data-phase="closing-transition"] .experience-dialog[data-view="outro"]::backdrop {
+  background-color: transparent;
+  backdrop-filter: none;
+}
 .experience-dialog[data-view="closing"]::backdrop{background:#163b391a}
 .closing-message{margin:0;font-size:1rem;line-height:1.8;white-space:pre-wrap}
 @media(max-width:700px){#wordChoices{font-size:1.125rem;padding:13px 12px;max-height:35vh}}
@@ -401,7 +423,8 @@ body {
 }
 
 .start-silhouettes,
-.night-silhouettes {
+.night-silhouettes,
+.closing-silhouette {
   position: absolute;
   bottom: 0;
   width: var(--silhouette-size);
@@ -409,9 +432,21 @@ body {
   pointer-events: none;
 }
 
-.start-silhouettes {
+.start-silhouettes,
+.closing-silhouette {
   left: var(--silhouette-inset);
+}
+
+.start-silhouettes {
   z-index: 24;
+}
+
+.closing-silhouette {
+  z-index: 1;
+}
+
+.closing-silhouette .portrait-label {
+  text-shadow: 0 0 6px #fff, 0 0 12px #fff;
 }
 
 .start-silhouettes::before,
