@@ -5,17 +5,17 @@
 window.MEMORAIL_JOURNEY = {
   version: 2,
   steps: [
-    {id:'memory', view:'memory', scene:0, stopAt:1, title:'思い出を入力してください', confirmLabel:'次へ'},
-    {id:'words', view:'words', scene:1, stopAt:1, title:'文章の中から消す単語を選んでください', confirmLabel:'次へ'},
-    {id:'preview', view:'preview', scene:2, stopAt:1, title:'あなたの思い出はこのような形で誰かに届きます', confirmLabel:'決定'},
-    {id:'farewell', view:'outro', scene:3, stopAt:1, title:'だれかの思い出が、届きました。', confirmLabel:'次へ'}
+    {id:'memory', view:'memory', scene:0, stopAt:1, title:'だれかに届けたい思い出を教えてください', confirmLabel:'次へ'},
+    {id:'words', view:'words', scene:1, stopAt:1, title:'文章の中から特に大切な箇所を選んでください', confirmLabel:'次へ'},
+    {id:'preview', view:'preview', scene:2, stopAt:1, title:'あなたの思い出切符が完成しました', confirmLabel:'決定'},
+    {id:'farewell', view:'outro', scene:3, stopAt:1, title:'あなたの思い出がだれかに届きました', confirmLabel:'次へ'}
   ],
   // 動画再生後に表示するメッセージ。文面が決まったらここを変更してください。
   closingMessage: {
     view:'closing',
     video:'./images/last_fade.mp4',
-    title:'旅はここでおしまいです。',
-    text:'MemoRailをご体験いただき、ありがとうございます。',
+    title:'だれかの思い出が届きました',
+    text:'MemoRailをご体験いただき、ありがとうございます',
     confirmLabel:'スタート画面へ戻る'
   },
   // 現段階は架空の体験用サンプル。登録日時も確認用の架空データです。入力内容を外部に送信しません。
