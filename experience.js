@@ -59,6 +59,7 @@
   let markerTarget=null;
   let departureAnimation=null;
   let closingTransition=null;
+  let startReveal=null;
 
   const views={
     guide:`<div class="guide-steps" id="guideNotes"></div>`,
@@ -69,7 +70,7 @@
       </form>`,
     words:`<div class="word-selection-head"><span>${wordSelectionRange}選択</span><span id="selectionCount">0 / ${MAX_SELECTED_WORDS}個</span></div><div id="analysisStatus" role="status"></div><div id="wordChoices" class="word-choices" role="group" aria-label="文章の中から消す単語を${wordSelectionRange}選択"></div><p id="wordError" class="form-error" aria-live="polite"></p><button type="button" id="retryAnalysis" class="text-button" hidden>解析をもう一度試す</button><button type="button" id="editMemory" class="text-button">入力を修正する</button>`,
     preview:`<div class="postcard-wrap"><canvas id="postcardCanvas" width="1749" height="1182" role="img" aria-label="入力した思い出を反映したポストカード"></canvas><p id="postcardStatus" class="postcard-status" role="status">ポストカードを用意しています…</p><button type="button" id="postcardRetry" class="postcard-retry" hidden>もう一度読み込む</button></div><p id="postcardText" class="visually-hidden"></p><div class="card-tools"><button id="editWords" class="text-button" type="button">言葉を選び直す</button></div>`,
-    outro:`<div class="receive-instructions"><p>あなたの思い出が誰かに届きました</p><p>メッセージ</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p>`,
+    outro:`<div class="receive-instructions"><p>あなたの思い出が誰かに届きました</p><p>メッセージ</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p><p id="arRegistrationError" class="form-error" role="alert" hidden></p>`,
     closing:`<p id="closingMessage" class="closing-message"></p>`
   };
   for(let i=0;i<flow.length;i++){
@@ -83,12 +84,15 @@
   }
   function normalize(state){return state.worldX/(state.height/1080);}
   function closeDialog(){if(dialog.open)dialog.close();currentView='';renderId++;}
-  function start(){if(phase!=='start'||!window.MemoRailLocalFiles.isReady||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');}
+  function start(){if(phase!=='start'||startReveal||!window.MemoRailLocalFiles.isReady||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');}
   function reset(){
     if(arGenerationBusy)return;
     previewAR=null;
+    delete world.dataset.arState;
     closingTransition?.cancel();
     closingTransition=null;
+    startReveal?.cancel();
+    startReveal=null;
     setClosingSceneVisible(false);
     if(closingVideo.hasAttribute('src')){
       closingVideo.pause();
@@ -119,9 +123,11 @@
     };
   }
   function setClosingSceneVisible(visible) {
-    closingScene.hidden = !visible;
-    if (!visible) closingScene.classList.remove('is-playing');
-    window.MemoRailStartSilhouette?.updateClosingSlideshow();
+    if(closingScene){
+      closingScene.hidden=!visible;
+      if(!visible)closingScene.classList.remove('is-playing');
+    }else closingVideo.hidden=!visible;
+    window.MemoRailStartSilhouette?.updateClosingSlideshow?.();
   }
   function showClosingMessage(event) {
     if (phase !== 'closing-video') return;
@@ -146,10 +152,35 @@
       setClosingSceneVisible(true);
       const playbackId = renderId;
       closingVideo.play().then(() => {
-        if (renderId === playbackId) closingScene.classList.add('is-playing');
+        if (renderId === playbackId) closingScene?.classList.add('is-playing');
       }, () => {
         if (renderId === playbackId) showClosingMessage();
       });
+    };
+  }
+  function returnToStart() {
+    if (phase !== 'panel' || arGenerationBusy) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      reset();
+      return;
+    }
+
+    setPhase('returning');
+    const duration = 600;
+    const animation = dialog.animate([{opacity: 1}, {opacity: 0}], {
+      duration, easing: 'ease-in-out', fill: 'forwards'
+    });
+    closingTransition = animation;
+    animation.onfinish = () => {
+      if (closingTransition !== animation) return;
+      reset();
+      const reveal = departureFade.animate([{opacity: 1}, {opacity: 0}], {
+        duration, easing: 'ease-in-out'
+      });
+      startReveal = reveal;
+      reveal.onfinish = () => {
+        if (startReveal === reveal) startReveal = null;
+      };
     };
   }
   function next(){closeDialog();editTrail=[];stopTarget=null;markerTarget=null;index++;if(index>=flow.length){reset();return;}stepAnchor=normalize(engine.state());showCheckpoint(index,true);setPhase('travel');engine.resume();}
@@ -167,15 +198,18 @@
     if(editTrail.length){renderView(editTrail.pop(),flow[index]);return;}
     if(currentView==='preview'){
       if(arGenerationBusy||!previewAR)return;
-      if(previewAR.saved){next();return;}
-      generateAR();return;
+      // The confirmation itself finishes the preview; registration follows
+      // during the journey, not in a second preview-screen step.
+      generateAR(true);return;
     }
     if(currentView==='outro'){
+      if(arGenerationBusy)return;
+      if(previewAR&&!previewAR.saved){generateAR(false);return;}
       playClosingVideo();
       return;
     }
     if(currentView==='closing'){
-      reset();
+      returnToStart();
       return;
     }
     next();
@@ -199,7 +233,7 @@
     document.getElementById('experienceConfirm').addEventListener('click',confirm);
     document.getElementById('dialogRestart')?.addEventListener('click',reset);
     dialog.dataset.view=view;
-    if(view==='outro')closingVideo.src=config.closingMessage.video;
+    if(view==='outro'){closingVideo.src=config.closingMessage.video;updateOutroARControls();}
     if(view==='closing')document.getElementById('closingMessage').textContent=step.text;
     if(view==='guide'){
       (step.notes||[]).forEach((text,i)=>{const item=document.createElement('div');item.className='guide-step';const number=document.createElement('span');number.textContent=String(i+1).padStart(2,'0');const label=document.createElement('p');label.textContent=text;item.append(number,label);document.getElementById('guideNotes').appendChild(item);});
@@ -349,7 +383,7 @@
       const assets=await window.MemoRailPostcard.load();
       if(version!==renderId||!canvas.isConnected)return;
       const {body}=window.MemoRailPostcard.draw(canvas,memory,assets,words.characters);
-      previewAR={canvas,body,result:null,saved:false,id:null};
+      previewAR={canvas,body,result:null,saved:false,id:null,error:null};
       document.getElementById('postcardText').textContent=window.MemoRailPostcard.describe(memory);
       canvas.hidden=false;canvas.setAttribute('aria-busy','false');confirm.disabled=false;
       if(document.activeElement===retry)confirm.focus({preventScroll:true});
@@ -363,40 +397,55 @@
       retry.hidden=false;retry.disabled=false;
     }
   }
-  async function generateAR(){
+  // This screen never presents normal progress or a saved-folder name.
+  // Only an actual failure needs an explicit recovery action.
+  function updateOutroARControls(){
+    if(currentView!=='outro')return;
+    const button=document.getElementById('experienceConfirm');
+    const error=document.getElementById('arRegistrationError');
+    if(!button||!error)return;
+    const failed=!!previewAR?.error&&!previewAR.saved&&!arGenerationBusy;
+    button.disabled=arGenerationBusy;
+    button.textContent=failed?'もう一度試す':(flow[index]?.confirmLabel||'次へ');
+    error.hidden=!failed;
+    error.textContent=failed?'登録を完了できませんでした。もう一度お試しください。':'';
+  }
+  function afterDeparturePaint(){
+    // Give the browser a chance to close the preview and display the train
+    // before the first expensive operation. A hidden tab resumes on return.
+    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  }
+  async function generateAR(fromPreview=false){
     if(arGenerationBusy||!previewAR||previewAR.saved)return;
-    const version=renderId,data=previewAR;
-    const confirmButton=document.getElementById('experienceConfirm');
-    const status=document.getElementById('postcardStatus');
-    const editButton=document.getElementById('editWords'),restart=document.getElementById('dialogRestart');
+    const data=previewAR;
     arGenerationBusy=true;
-    confirmButton.disabled=true;confirmButton.textContent=data.result?'保存中…':'生成中…';editButton.disabled=true;if(restart)restart.disabled=true;
-    status.hidden=false;status.setAttribute('role','status');status.textContent='AR用のデータを生成しています…';
+    data.error=null;
+    world.dataset.arState='working';
+    updateOutroARControls();
     try{
-      if(!window.MemoRailARGenerator)throw new Error('AR生成プログラムが読み込まれていません。更新ファイルをご確認ください。');
+      if(fromPreview)next();
       const local=window.MemoRailLocalFiles;
+      // The transition above is synchronous. Check permissions within the
+      // same click (user activation), before yielding for background work.
       await local.ensureWritable();
+      if(fromPreview)await afterDeparturePaint();
+      if(!window.MemoRailARGenerator)throw new Error('AR生成プログラムが読み込まれていません。更新ファイルをご確認ください。');
       if(!data.id)data.id=local.newId();
-      if(!data.result)data.result=await window.MemoRailARGenerator.generate(data.canvas,data.body,message=>{
-        if(version===renderId)status.textContent=message;
-      });
-      if(version===renderId){status.textContent='AR用データをPCに保存しています…';confirmButton.textContent='保存中…';}
-      const folder=await local.save(data.result,data.id);
+      // A detached canvas retains its pixels. Keep this journey's exact
+      // preview and glyph layout, independent of the newly displayed view.
+      if(!data.result)data.result=await window.MemoRailARGenerator.generate(data.canvas,data.body);
+      await local.save(data.result,data.id);
       data.saved=true;
-      if(version===renderId){
-        status.textContent='AR用データを保存しました。'+folder;
-        confirmButton.textContent='次へ';
-      }
+      world.dataset.arState='saved';
+      // Once both files have been written, release the detached canvas/blob.
+      data.canvas=null;data.body=null;data.result=null;
     }catch(error){
+      data.error=error;
+      world.dataset.arState='error';
       console.error('AR data generation or storage failed.',error);
-      if(version===renderId){
-        status.setAttribute('role','alert');
-        status.textContent=(data.result?'AR用データを保存できませんでした。':'AR用データの生成に失敗しました。')+(error?.message||'もう一度お試しください。');
-        confirmButton.textContent=data.result?'もう一度保存する':'もう一度生成する';
-      }
     }finally{
       arGenerationBusy=false;
-      if(version===renderId){confirmButton.disabled=false;editButton.disabled=data.saved;if(restart)restart.disabled=false;}
+      updateOutroARControls();
     }
   }
   function pageStop(step, origin, width) {
