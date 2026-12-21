@@ -383,7 +383,7 @@
       const assets=await window.MemoRailPostcard.load();
       if(version!==renderId||!canvas.isConnected)return;
       const {body}=window.MemoRailPostcard.draw(canvas,memory,assets,words.characters);
-      previewAR={canvas,body,result:null,saved:false,id:null,error:null};
+      previewAR={canvas,body,memory,result:null,record:null,saved:false,id:null,error:null};
       document.getElementById('postcardText').textContent=window.MemoRailPostcard.describe(memory);
       canvas.hidden=false;canvas.setAttribute('aria-busy','false');confirm.disabled=false;
       if(document.activeElement===retry)confirm.focus({preventScroll:true});
@@ -434,15 +434,18 @@
       // A detached canvas retains its pixels. Keep this journey's exact
       // preview and glyph layout, independent of the newly displayed view.
       if(!data.result)data.result=await window.MemoRailARGenerator.generate(data.canvas,data.body);
-      await local.save(data.result,data.id);
+      if(!data.record)data.record=window.MemoRailARGenerator.createRecord(data.memory,data.id,data.result);
+      await local.save(data.result,data.id,data.record);
       data.saved=true;
       world.dataset.arState='saved';
-      // Once both files have been written, release the detached canvas/blob.
-      data.canvas=null;data.body=null;data.result=null;
+      // Release the captured data only after all four files are saved.
+      data.canvas=null;data.body=null;data.memory=null;data.result=null;data.record=null;
     }catch(error){
+      // A collision never overwrites the existing directory; retry with a new ID.
+      if(error?.code==='MEMORY_ID_COLLISION'){data.id=null;data.record=null;}
       data.error=error;
       world.dataset.arState='error';
-      console.error('AR data generation or storage failed.',error);
+      console.error('Memory/AR data generation or storage failed.',error);
     }finally{
       arGenerationBusy=false;
       updateOutroARControls();

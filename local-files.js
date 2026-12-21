@@ -3,6 +3,7 @@
 (function(root){
   'use strict';
   let directory=null,output=null,ready=false;
+  const unfinished=new Set();
   const dialog=document.getElementById('localSetup'),button=document.getElementById('localChooseFolder'),status=document.getElementById('localSetupStatus');
   async function fileAt(folder,path){
     const parts=path.split('/');
@@ -36,7 +37,7 @@
       const selected=await root.showDirectoryPicker({mode:'readwrite',id:'memorail-study'});
       button.disabled=true;status.textContent='フォルダを確認しています…';
       for(const path of ['index.html','local-files.js','morphology/dictionary/manifest.json','morphology/local-worker.js','postcard/ticket-illustrator.png','vendor/mindar/mindar-image.prod.js'])await fileAt(selected,path);
-      const destination=await selected.getDirectoryHandle('ar_output',{create:true});
+      const destination=await selected.getDirectoryHandle('memories',{create:true});
       status.textContent='フォントを準備しています…';
       await Promise.all([
         font(selected,'MemoRail Hand','fonts/KleeOne-Regular.woff'),
@@ -70,19 +71,43 @@
     const saved=await handle.getFile();
     if(saved.size!==blob.size)throw new Error('保存されたデータの容量が一致しません。');
   }
-  async function save(result,id){
+  async function save(result,id,record){
     if(!ready||!output)throw new Error('保存先のフォルダが選択されていません。');
-    if(!/^memory_\d{8}_\d{6}_[0-9a-f]{16}$/.test(id))throw new Error('思い出の保存IDが正しくありません。');
+    if(!/^memory_\d{8}_\d{6}_[0-9a-f]{16}$/.test(id)||record?.id!==id)throw new Error('思い出の保存IDが正しくありません。');
+    const files=[
+      ['postcard.png',result.postcard],
+      ['marker.mind',result.mind],
+      ['overlay.png',result.overlay],
+      ['memory.json',new Blob([JSON.stringify(record,null,2)+'\n'],{type:'application/json;charset=utf-8'})]
+    ];
+    if(files.some(([,blob])=>!(blob instanceof Blob)||!blob.size))throw new Error('保存するデータがありません。');
+    // Never overwrite a memory from a previous experience. Only a failed
+    // attempt owned by this session can reuse its directory for retry.
+    if(!unfinished.has(id)){
+      try{
+        await output.getDirectoryHandle(id);
+        const collision=new Error('同じ保存IDが既に存在します。再試行してください。');
+        collision.code='MEMORY_ID_COLLISION';throw collision;
+      }catch(error){if(error?.name!=='NotFoundError')throw error;}
+    }
     const folder=await output.getDirectoryHandle(id,{create:true});
+    unfinished.add(id);
     try{
-      await writeFile(folder,'marker.mind',result.mind);
-      await writeFile(folder,'overlay.png',result.overlay);
+      // The JSON is the final file: a record is complete only when all
+      // four files are present and their writes have succeeded.
+      // Clear any JSON left by an interrupted cleanup before retrying.
+      try{await folder.removeEntry('memory.json');}catch(error){if(error?.name!=='NotFoundError')throw error;}
+      for(const [name,blob] of files)await writeFile(folder,name,blob);
+      unfinished.delete(id);
     }catch(error){
-      // The folder ID is exclusive to this attempt. Try to clean up any incomplete pair.
-      try{await output.removeEntry(id,{recursive:true});}catch{}
+      // Do not touch any other memory directory, even on write failure.
+      try{await output.removeEntry(id,{recursive:true});unfinished.delete(id);}catch{
+        // If directory cleanup fails, at least invalidate the completion marker.
+        try{await folder.removeEntry('memory.json');}catch{}
+      }
       throw new Error('PCへの保存に失敗しました。書き込み許可・空き容量を確認し、もう一度保存してください。',{cause:error});
     }
-    return 'ar_output/'+id;
+    return 'memories/'+id;
   }
   const api={get isReady(){return ready;},getFile,newId,ensureWritable,save};
   root.MemoRailLocalFiles=Object.freeze(api);

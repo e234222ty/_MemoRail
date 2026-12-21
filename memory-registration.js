@@ -1,4 +1,4 @@
-// MemoRail AR generation only. Uses the operator-selected local folder. No QR or network registration.
+// MemoRail memory and AR asset generation. No QR generation or network registration.
 (function(root){
   'use strict';
   const overlayColor='#c92323';
@@ -42,10 +42,43 @@
     const target=renderer.cropTarget(canvas);
     const overlay=renderer.drawOverlay(body,overlayColor);
     progress('AR用の透過画像を生成しています…');
-    const [targetBlob,overlayBlob]=await Promise.all([toBlob(target),toBlob(overlay)]);
+    const [targetBlob,overlayBlob,postcardBlob]=await Promise.all([toBlob(target),toBlob(overlay),toBlob(canvas)]);
     progress('MindAR認識データを生成しています… 0%');
     const mindBlob=await compile(targetBlob,n=>progress('MindAR認識データを生成しています… '+Math.round(n)+'%'));
-    return {mind:mindBlob,overlay:overlayBlob,width:target.width,height:target.height};
+    return {mind:mindBlob,overlay:overlayBlob,postcard:postcardBlob,width:target.width,height:target.height,postcardWidth:canvas.width,postcardHeight:canvas.height};
   }
-  root.MemoRailARGenerator=Object.freeze({generate});
+  function createRecord(memory,id,result){
+    // Preserve the full original text and the precise occurrences selected.
+    // Offsets are JavaScript string (UTF-16) offsets, not character counts.
+    const parts=memory.parts.map(part=>({text:part.text,erased:!!part.erased}));
+    let offset=0;
+    const selectedWords=[];
+    parts.forEach((part,tokenIndex)=>{
+      const start=offset;offset+=part.text.length;
+      if(part.erased)selectedWords.push({tokenId:'token-'+tokenIndex,tokenIndex,text:part.text,start,end:offset});
+    });
+    const renderer=root.MemoRailPostcard;
+    return {
+      schemaVersion:1,id,
+      username:memory.username,
+      text:parts.map(part=>part.text).join(''),
+      maskedText:memory.text,
+      request:memory.request,
+      registeredAt:memory.registeredAt,
+      parts,selectedWords,selectedWordOffsetUnit:'UTF-16',
+      recipientUsername:null,receivedAt:null,deliveryStatus:'pending',
+      postcard:{
+        file:'postcard.png',width:result.postcardWidth,height:result.postcardHeight,
+        state:'preview',template:'Postcard0.ai',
+        qr:{state:'template-placeholder',bounds:{...renderer.qr}}
+      },
+      ar:{
+        mindFile:'marker.mind',overlayFile:'overlay.png',mindarVersion:'1.2.5',
+        targetIndex:0,target:{...renderer.target},
+        overlay:{width:result.width,height:result.height,color:overlayColor},
+        url:null
+      }
+    };
+  }
+  root.MemoRailARGenerator=Object.freeze({generate,createRecord});
 })(window);
