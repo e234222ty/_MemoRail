@@ -13,8 +13,11 @@
     recipient:field(233.9248,53.6486,133.0622,18,{stretch:17.5082/18}),
     departure:field(79.8589,69.6188,78.5191,8.049,{stretch:7.9124/8.049}),
     arrival:field(259.7778,70.2116,78.5212,8.7271,{stretch:8.1259/8.7271}),
-    body:field(39.4868,89.132,31*11.363,11,{lineHeight:13.2*scale,tracking:.363*scale,rows:10}),
-    request:field(36.6323,249.8693,301.1,14)
+    body:field(39.4868,89.132,380.0138-39.4868,11,{lineHeight:13.2*scale,rows:10}),
+    // Match the inset from the left frame at the QR divider as well.
+    request:field(36.6323,(224.5946+263.6225)/2,339.1584-36.6323-(36.6323-20.8701),14,{
+      top:224.5946*scale,bottom:263.6225*scale
+    })
   };
   // This entire region is copied 1:1 from the supplied image, never generated.
   const qr={x:1415,y:937,width:220,height:158};
@@ -31,17 +34,25 @@
     return `思い出の持ち主：${memory.username}。受取人：${memory.recipientUsername||'未定'}。出発日：${dateLabel(memory.registeredAt)||'未登録'}。到着日：${dateLabel(memory.receivedAt)||'未受取'}。思い出：${memory.text}。受け取った人への依頼：${memory.request}`;
   }
   function bodyLines(ctx,source,box,size,keepBreaks){
-    const lines=[[]];
-    let advance=0;
+    const lines=[];
+    let row=[],advance=0;
     ctx.font=`${size}px ${hand}`;
-    for(const item of source){
-      if(item.text==='\n'&&keepBreaks){lines.push([]);advance=0;continue;}
-      const text=item.text==='\n'?' ':item.text;
-      const width=Math.min(box.width,ctx.measureText(text).width);
-      if(advance+width>box.width+0.01&&lines.at(-1).length){lines.push([]);advance=0;}
-      lines.at(-1).push({...item,text,advance});
-      advance+=width+box.tracking*size/box.size;
+    function finishLine(justify){
+      // Illustrator justifies wrapped rows and leaves paragraph endings flush left.
+      const gap=justify&&row.length>1?(box.width-advance)/(row.length-1):0;
+      lines.push(row.map((glyph,i)=>({...glyph,advance:glyph.advance+i*gap})));
+      row=[];
+      advance=0;
     }
+    for(const item of source){
+      if(item.text==='\n'&&keepBreaks){finishLine(false);continue;}
+      const text=item.text==='\n'?' ':item.text;
+      const width=ctx.measureText(text).width;
+      if(advance+width>box.width&&row.length)finishLine(true);
+      row.push({...item,text,advance});
+      advance+=width;
+    }
+    finishLine(false);
     return lines;
   }
   function layoutBody(ctx,memory,characters=Array.from){
@@ -68,6 +79,49 @@
     })));
     return {lines:rows.map(row=>row.map(item=>item.text).join('')),size,lineHeight,glyphs,
       erased:glyphs.filter(char=>char.erased).length};
+  }
+  function drawRequest(ctx,value,characters){
+    const box=boxes.request;
+    const text=String(value||'').replace(/\s*\r?\n\s*/g,' ').trim();
+    if(!text)return {size:box.size,lines:[]};
+
+    const glyphs=characters(text);
+    const maxHeight=box.bottom-box.top-6*scale;
+    function fit(startSize){
+      // Rewrap at each size so a long request can fit on two lines at full glyph proportions.
+      for(let size=startSize;;size-=Math.min(.1*scale,size/2)){
+        ctx.font=`${size}px ${hand}`;
+        const lines=[];
+        let line='';
+        for(const glyph of glyphs){
+          if(line&&ctx.measureText(line+glyph).width>box.width){
+            lines.push(line.trimEnd());
+            line=glyph.trimStart();
+          }else{
+            line+=line?glyph:glyph.trimStart();
+          }
+        }
+        if(line)lines.push(line);
+        if(lines.length>2)continue;
+
+        const lineHeight=size*1.2;
+        const metrics=lines.map(line=>ctx.measureText(line));
+        if(metrics.some(metric=>metric.width>box.width||metric.actualBoundingBoxRight>box.width))continue;
+        // Center the visible ink bounds of the whole block between the rules.
+        const top=Math.min(...metrics.map((metric,i)=>i*lineHeight-metric.actualBoundingBoxAscent));
+        const bottom=Math.max(...metrics.map((metric,i)=>i*lineHeight+metric.actualBoundingBoxDescent));
+        if(bottom-top>maxHeight)continue;
+
+        const baseline=box.y-(top+bottom)/2;
+        return {size,lines,baseline,lineHeight};
+      }
+    }
+
+    // Apply the same slight reduction to both short and auto-fitted requests.
+    const {size:fittedSize}=fit(box.size);
+    const {size,lines,baseline,lineHeight}=fit(fittedSize*.96);
+    lines.forEach((line,i)=>ctx.fillText(line,box.x,baseline+i*lineHeight));
+    return {size,lines};
   }
   function drawGold(ctx,value,box,characters,spread=false){
     const text=String(value||'').replace(/\s*\r?\n\s*/g,' ');
@@ -148,10 +202,7 @@
       faded.fillRect(0,0,WIDTH,HEIGHT);
       faded.globalCompositeOperation='source-over';ctx.drawImage(ink,0,0);
     }
-    const requestText=String(memory.request||'').replace(/\r?\n+/g,' ');
-    const request={size:boxes.request.size,lines:[requestText]};
-    ctx.font=`${request.size}px ${hand}`;
-    if(requestText)ctx.fillText(requestText,boxes.request.x,boxes.request.y,boxes.request.width);
+    const request=drawRequest(ctx,memory.request,characters);
     ctx.drawImage(original,qr.x,qr.y,qr.width,qr.height,qr.x,qr.y,qr.width,qr.height);
     canvas.setAttribute('aria-label',describe(memory));
     canvas.dataset.render=JSON.stringify({template:'Postcard0.ai',width:WIDTH,height:HEIGHT,sender:memory.username,recipient:memory.recipientUsername||'',departure,arrival,body:{size:body.size,lines:body.lines.length,erased:body.erased},erasure:'fragmented-ink',request:{size:request.size,lines:request.lines.length},qr:'original'});
