@@ -71,7 +71,11 @@
     words:`<div class="word-selection-head"><span>${wordSelectionRange}選択</span><span id="selectionCount">0 / ${MAX_SELECTED_WORDS}個</span></div><div id="analysisStatus" role="status"></div><div id="wordChoices" class="word-choices" role="group" aria-label="文章の中から消す単語を${wordSelectionRange}選択"></div><p id="wordError" class="form-error" aria-live="polite"></p><button type="button" id="retryAnalysis" class="text-button" hidden>解析をもう一度試す</button><button type="button" id="editMemory" class="text-button">入力を修正する</button>`,
     preview:`<div class="postcard-wrap"><canvas id="postcardCanvas" width="1749" height="1182" role="img" aria-label="入力した思い出を反映したポストカード"></canvas><p id="postcardStatus" class="postcard-status" role="status">ポストカードを用意しています…</p><button type="button" id="postcardRetry" class="postcard-retry" hidden>もう一度読み込む</button></div><p id="postcardText" class="visually-hidden"></p><div class="card-tools"><button id="editWords" class="text-button" type="button">言葉を選び直す</button></div>`,
     outro:`<div class="receive-instructions"><p>あなたの思い出が誰かに届きました</p><p>メッセージ</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p><p id="arRegistrationError" class="form-error" role="alert" hidden></p>`,
-    closing:`<p id="closingMessage" class="closing-message"></p>`
+    closing:`<div id="receivedPostcardWrap" class="postcard-wrap received-postcard" hidden>
+      <canvas id="receivedPostcard" width="1749" height="1182" role="img" aria-label="受け取った思い出のポストカード"></canvas>
+      </div><p id="receivedPostcardStatus" class="received-postcard-status" role="status"></p>
+      <button type="button" id="receivedPostcardRetry" class="text-button received-postcard-retry" hidden>もう一度読み込む</button>
+      <p id="closingMessage" class="closing-message"></p>`
   };
   for(let i=0;i<flow.length;i++){
     if(!Object.hasOwn(views,flow[i].view)||flow[i].scene<0||flow[i].scene>3||(i&&flow[i].scene<flow[i-1].scene))throw new Error('案内設定のviewまたはsceneを確認してください。');
@@ -234,7 +238,7 @@
     document.getElementById('dialogRestart')?.addEventListener('click',reset);
     dialog.dataset.view=view;
     if(view==='outro'){closingVideo.src=config.closingMessage.video;updateOutroARControls();}
-    if(view==='closing')document.getElementById('closingMessage').textContent=step.text;
+    if(view==='closing')renderReceivedPostcard(step);
     if(view==='guide'){
       (step.notes||[]).forEach((text,i)=>{const item=document.createElement('div');item.className='guide-step';const number=document.createElement('span');number.textContent=String(i+1).padStart(2,'0');const label=document.createElement('p');label.textContent=text;item.append(number,label);document.getElementById('guideNotes').appendChild(item);});
     }
@@ -397,6 +401,62 @@
       retry.hidden=false;retry.disabled=false;
     }
   }
+  function receivedPostcardData(record,receipt){
+    const savedParts=record.parts;
+    const hasErasedParts=Array.isArray(savedParts)&&
+      savedParts.every(part=>typeof part?.text==='string'&&typeof part.erased==='boolean')&&
+      savedParts.some(part=>part.erased)&&savedParts.map(part=>part.text).join('')===record.text;
+    const maskedText=hasErasedParts
+      ? savedParts.filter(part=>!part.erased).map(part=>part.text).join('')
+      : record.maskedText;
+    // Never use the original body as a fallback when loss of masking data is detected.
+    if(typeof maskedText!=='string'||maskedText===record.text)throw new Error('欠けた言葉を反映できません。');
+    return {
+      username:record.username, request:record.request, registeredAt:record.registeredAt,
+      text:maskedText, parts:hasErasedParts?savedParts:undefined,
+      recipientUsername:receipt.recipientUsername, receivedAt:receipt.receivedAt
+    };
+  }
+  function renderReceivedPostcard(step){
+    document.getElementById('closingMessage').textContent=step.text;
+    const status=document.getElementById('receivedPostcardStatus');
+    if(!previewAR?.receipt){
+      document.getElementById('experienceTitle').textContent='旅の終わり';
+      status.textContent='今回は受け取れる思い出がありませんでした。';
+      return;
+    }
+    const receipt={...previewAR.receipt,receivedAt:new Date().toISOString()};
+    const canvas=document.getElementById('receivedPostcard');
+    const wrap=document.getElementById('receivedPostcardWrap');
+    const retry=document.getElementById('receivedPostcardRetry');
+    const version=renderId;
+    const renderer=window.MemoRailPostcard;
+    async function render(){
+      retry.disabled=true;
+      status.setAttribute('role','status');
+      status.textContent='受け取った思い出を読み込んでいます…';
+      try{
+        const [record,assets]=await Promise.all([
+          window.MemoRailLocalFiles.readMemory(receipt.sourceMemoryId),renderer.load()
+        ]);
+        if(version!==renderId||!canvas.isConnected)return;
+        renderer.draw(canvas,receivedPostcardData(record,receipt),assets,words.characters);
+        wrap.hidden=false;
+        status.textContent='';
+        if(document.activeElement===retry)document.getElementById('experienceConfirm').focus({preventScroll:true});
+        retry.hidden=true;
+      }catch(error){
+        if(version!==renderId||!canvas.isConnected)return;
+        console.warn('Received postcard could not be displayed.',error);
+        status.setAttribute('role','alert');
+        status.textContent='受け取った思い出を表示できませんでした。';
+        retry.hidden=false;
+        retry.disabled=false;
+      }
+    }
+    retry.addEventListener('click',render);
+    render();
+  }
   // This screen never presents normal progress or a saved-folder name.
   // Only an actual failure needs an explicit recovery action.
   function updateOutroARControls(){
@@ -456,6 +516,10 @@
         );
       }
       await local.save(data.result,data.id,data.record);
+      const match=data.record.similarMemory;
+      if(match?.status==='selected'){
+        data.receipt={sourceMemoryId:match.memoryId,recipientUsername:data.record.username};
+      }
       data.saved=true;
       world.dataset.arState='saved';
       // Release the captured data only after all four files are saved.

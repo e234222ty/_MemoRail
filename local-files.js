@@ -110,16 +110,27 @@
     }
     return 'memories/'+id;
   }
+  async function readMemoryRecord(folder,id){
+    // memory.json is written last by save() and marks a completed registration.
+    const file=await (await folder.getFileHandle('memory.json')).getFile();
+    const record=JSON.parse(await file.text());
+    return record?.id===id&&typeof record.text==='string'&&record.text.trim()?record:null;
+  }
+  async function readMemory(id){
+    if(!ready||!output)throw new Error('保存先のフォルダが選択されていません。');
+    if(!memoryIdPattern.test(id)||unfinished.has(id))throw new Error('思い出の保存IDが正しくありません。');
+    const record=await readMemoryRecord(await output.getDirectoryHandle(id),id);
+    if(!record)throw new Error('思い出の保存データが正しくありません。');
+    return record;
+  }
   async function listMemoryCandidates(excludedId){
     if(!ready||!output)throw new Error('保存先のフォルダが選択されていません。');
     const records=[];
     for await(const [id,folder] of output.entries()){
       if(folder.kind!=='directory'||id===excludedId||unfinished.has(id)||!memoryIdPattern.test(id))continue;
       try{
-        // memory.json is written last by save() and marks a completed registration.
-        const file=await (await folder.getFileHandle('memory.json')).getFile();
-        const record=JSON.parse(await file.text());
-        if(record?.id===id&&typeof record.text==='string'&&record.text.trim()){
+        const record=await readMemoryRecord(folder,id);
+        if(record){
           records.push({id,text:record.text,embedding:record.embedding,eventEmbedding:record.eventEmbedding});
         }
       }catch(error){
@@ -128,7 +139,7 @@
     }
     return records;
   }
-  const api={get isReady(){return ready;},getFile,newId,ensureWritable,save,listMemoryCandidates};
+  const api={get isReady(){return ready;},getFile,newId,ensureWritable,save,readMemory,listMemoryCandidates};
   root.MemoRailLocalFiles=Object.freeze(api);
   button.addEventListener('click',chooseFolder);
   dialog.addEventListener('cancel',event=>event.preventDefault());
