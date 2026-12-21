@@ -383,7 +383,7 @@
       const assets=await window.MemoRailPostcard.load();
       if(version!==renderId||!canvas.isConnected)return;
       const {body}=window.MemoRailPostcard.draw(canvas,memory,assets,words.characters);
-      previewAR={canvas,body,memory,result:null,record:null,saved:false,id:null,error:null};
+      previewAR={canvas,body,memory,result:null,record:null,similarity:null,saved:false,id:null,error:null};
       document.getElementById('postcardText').textContent=window.MemoRailPostcard.describe(memory);
       canvas.hidden=false;canvas.setAttribute('aria-busy','false');confirm.disabled=false;
       if(document.activeElement===retry)confirm.focus({preventScroll:true});
@@ -408,7 +408,11 @@
     button.disabled=arGenerationBusy;
     button.textContent=failed?'もう一度試す':(flow[index]?.confirmLabel||'次へ');
     error.hidden=!failed;
-    error.textContent=failed?'登録を完了できませんでした。もう一度お試しください。':'';
+    error.textContent=failed
+      ? (previewAR.error.code==='MEMORY_SIMILARITY'
+        ? '類似する思い出の選出を完了できませんでした。更新ファイルと保存先を確認し、もう一度お試しください。'
+        : '登録を完了できませんでした。もう一度お試しください。')
+      : '';
   }
   function afterDeparturePaint(){
     // Give the browser a chance to close the preview and display the train
@@ -433,16 +437,32 @@
       if(!data.id)data.id=local.newId();
       // A detached canvas retains its pixels. Keep this journey's exact
       // preview and glyph layout, independent of the newly displayed view.
-      if(!data.result)data.result=await window.MemoRailARGenerator.generate(data.canvas,data.body);
-      if(!data.record)data.record=window.MemoRailARGenerator.createRecord(data.memory,data.id,data.result);
+      // Keep both completed results on retry, and let both jobs settle before leaving the view.
+      const [ar, similarity]=await Promise.allSettled([
+        data.result??window.MemoRailARGenerator.generate(data.canvas,data.body),
+        data.similarity??window.MemoRailSimilarity.select(data.memory.parts.map(part=>part.text).join(''),data.id)
+      ]);
+      if(ar.status==='fulfilled')data.result=ar.value;
+      if(similarity.status==='fulfilled')data.similarity=similarity.value;
+      if(ar.status==='rejected')throw ar.reason;
+      if(similarity.status==='rejected'){
+        const failure=new Error('類似する思い出の選出に失敗しました。',{cause:similarity.reason});
+        failure.code='MEMORY_SIMILARITY';
+        throw failure;
+      }
+      if(!data.record){
+        data.record=Object.assign(
+          window.MemoRailARGenerator.createRecord(data.memory,data.id,data.result),data.similarity
+        );
+      }
       await local.save(data.result,data.id,data.record);
       data.saved=true;
       world.dataset.arState='saved';
       // Release the captured data only after all four files are saved.
-      data.canvas=null;data.body=null;data.memory=null;data.result=null;data.record=null;
+      data.canvas=null;data.body=null;data.memory=null;data.result=null;data.record=null;data.similarity=null;
     }catch(error){
       // A collision never overwrites the existing directory; retry with a new ID.
-      if(error?.code==='MEMORY_ID_COLLISION'){data.id=null;data.record=null;}
+      if(error?.code==='MEMORY_ID_COLLISION'){data.id=null;data.record=null;data.similarity=null;}
       data.error=error;
       world.dataset.arState='error';
       console.error('Memory/AR data generation or storage failed.',error);

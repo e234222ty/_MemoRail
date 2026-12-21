@@ -4,6 +4,7 @@
   'use strict';
   let directory=null,output=null,ready=false;
   const unfinished=new Set();
+  const memoryIdPattern=/^memory_\d{8}_\d{6}_[0-9a-f]{16}$/;
   const dialog=document.getElementById('localSetup'),button=document.getElementById('localChooseFolder'),status=document.getElementById('localSetupStatus');
   async function fileAt(folder,path){
     const parts=path.split('/');
@@ -73,7 +74,7 @@
   }
   async function save(result,id,record){
     if(!ready||!output)throw new Error('保存先のフォルダが選択されていません。');
-    if(!/^memory_\d{8}_\d{6}_[0-9a-f]{16}$/.test(id)||record?.id!==id)throw new Error('思い出の保存IDが正しくありません。');
+    if(!memoryIdPattern.test(id)||record?.id!==id)throw new Error('思い出の保存IDが正しくありません。');
     const files=[
       ['postcard.png',result.postcard],
       ['marker.mind',result.mind],
@@ -109,7 +110,25 @@
     }
     return 'memories/'+id;
   }
-  const api={get isReady(){return ready;},getFile,newId,ensureWritable,save};
+  async function listMemoryCandidates(excludedId){
+    if(!ready||!output)throw new Error('保存先のフォルダが選択されていません。');
+    const records=[];
+    for await(const [id,folder] of output.entries()){
+      if(folder.kind!=='directory'||id===excludedId||unfinished.has(id)||!memoryIdPattern.test(id))continue;
+      try{
+        // memory.json is written last by save() and marks a completed registration.
+        const file=await (await folder.getFileHandle('memory.json')).getFile();
+        const record=JSON.parse(await file.text());
+        if(record?.id===id&&typeof record.text==='string'&&record.text.trim()){
+          records.push({id,text:record.text,embedding:record.embedding,eventEmbedding:record.eventEmbedding});
+        }
+      }catch(error){
+        if(error?.name!=='NotFoundError'&&error?.name!=='TypeMismatchError'&&!(error instanceof SyntaxError))throw error;
+      }
+    }
+    return records;
+  }
+  const api={get isReady(){return ready;},getFile,newId,ensureWritable,save,listMemoryCandidates};
   root.MemoRailLocalFiles=Object.freeze(api);
   button.addEventListener('click',chooseFolder);
   dialog.addEventListener('cancel',event=>event.preventDefault());
