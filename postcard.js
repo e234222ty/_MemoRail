@@ -87,6 +87,41 @@
     }
     ctx.restore();
   }
+  function createErasurePattern(ctx){
+    const tile=root.document.createElement('canvas');
+    const spacing=9, cellsPerSide=20;
+    tile.width=tile.height=spacing*cellsPerSide;
+    const texture=tile.getContext('2d');
+    // Repeat the same texture on redraw so preview and print retain the same fragments.
+    let seed=2957;
+    function random(){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;
+    }
+    const fragments=[
+      [-1,-.13],[-.65,-.72],[.24,-1],[1,-.34],[.71,.62],[-.29,1],[-.85,.38]
+    ];
+    // The unpainted gaps in the tile remove ink completely.
+    for(let row=0;row<cellsPerSide;row++){
+      for(let col=0;col<cellsPerSide;col++){
+        if(random()<.24)continue;
+        texture.save();
+        texture.translate((col+.3+random()*.4)*spacing,(row+.3+random()*.4)*spacing);
+        texture.rotate((random()-.5)*1.6);
+        const halfWidth=1.65+random()*2.45,halfHeight=1+random()*1.7;
+        texture.fillStyle=`rgba(0,0,0,${.36+random()*.38})`;
+        texture.beginPath();
+        for(const [x,y] of fragments){
+          const edge=.75+random()*.5;
+          texture.lineTo(x*halfWidth*edge,y*halfHeight*edge);
+        }
+        texture.closePath();
+        texture.fill();
+        texture.restore();
+      }
+    }
+    return ctx.createPattern(tile,'repeat');
+  }
   function draw(canvas,memory,assets,characters=Array.from){
     canvas.width=WIDTH;canvas.height=HEIGHT;
     const ctx=canvas.getContext('2d'),{original,clean}=assets;
@@ -104,12 +139,13 @@
     ctx.font=`${body.size}px ${hand}`;
     body.glyphs.filter(char=>!char.erased).forEach(char=>ctx.fillText(char.text,char.x,char.y));
     if(body.erased){
-      const ink=assets.ink,mask=assets.erasureAlpha;
-      if(!ink||!mask?.naturalWidth)throw new Error('Illustrator erasure artwork is not ready.');
+      const {ink,erasurePattern}=assets;
       const faded=ink.getContext('2d');faded.globalCompositeOperation='source-over';faded.clearRect(0,0,WIDTH,HEIGHT);
       faded.font=ctx.font;faded.fillStyle='#090909';faded.textAlign='left';faded.textBaseline='alphabetic';
       body.glyphs.filter(char=>char.erased).forEach(char=>faded.fillText(char.text,char.x,char.y));
-      faded.globalCompositeOperation='destination-in';faded.drawImage(mask,0,0,WIDTH,HEIGHT);
+      faded.globalCompositeOperation='destination-in';
+      faded.fillStyle=erasurePattern;
+      faded.fillRect(0,0,WIDTH,HEIGHT);
       faded.globalCompositeOperation='source-over';ctx.drawImage(ink,0,0);
     }
     const requestText=String(memory.request||'').replace(/\r?\n+/g,' ');
@@ -118,7 +154,7 @@
     if(requestText)ctx.fillText(requestText,boxes.request.x,boxes.request.y,boxes.request.width);
     ctx.drawImage(original,qr.x,qr.y,qr.width,qr.height,qr.x,qr.y,qr.width,qr.height);
     canvas.setAttribute('aria-label',describe(memory));
-    canvas.dataset.render=JSON.stringify({template:'Postcard0.ai',width:WIDTH,height:HEIGHT,sender:memory.username,recipient:memory.recipientUsername||'',departure,arrival,body:{size:body.size,lines:body.lines.length,erased:body.erased},erasure:'illustrator-mask',request:{size:request.size,lines:request.lines.length},qr:'original'});
+    canvas.dataset.render=JSON.stringify({template:'Postcard0.ai',width:WIDTH,height:HEIGHT,sender:memory.username,recipient:memory.recipientUsername||'',departure,arrival,body:{size:body.size,lines:body.lines.length,erased:body.erased},erasure:'fragmented-ink',request:{size:request.size,lines:request.lines.length},qr:'original'});
     return {body,request};
   }
   function cropTarget(canvas){
@@ -165,13 +201,13 @@
     if(!ready)ready=Promise.all([
       loadImage('postcard/ticket-original.png'),
       loadImage('postcard/ticket-illustrator.png'),
-      loadImage('postcard/erasure-alpha.png'),
       fontAvailable('MemoRail Kinkakuji','名前2026年'),
       fontAvailable('MemoRail Hand','思い出'),
       fontAvailable('MemoRail Charifont','思い出')
-    ]).then(([original,clean,erasureAlpha,kinkakujiAvailable,,charifontAvailable])=>{
+    ]).then(([original,clean,kinkakujiAvailable,,charifontAvailable])=>{
       const ink=root.document.createElement('canvas');ink.width=WIDTH;ink.height=HEIGHT;
-      return {original,clean,erasureAlpha,ink,kinkakujiAvailable,charifontAvailable};
+      const erasurePattern=createErasurePattern(ink.getContext('2d'));
+      return {original,clean,ink,erasurePattern,kinkakujiAvailable,charifontAvailable};
     }).catch(error=>{
       ready=undefined;
       throw error;
