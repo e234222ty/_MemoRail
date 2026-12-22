@@ -71,10 +71,8 @@
     words:`<div class="word-selection-head"><span>${wordSelectionRange}選択</span><span id="selectionCount">0 / ${MAX_SELECTED_WORDS}個</span></div><div id="analysisStatus" role="status"></div><div id="wordChoices" class="word-choices" role="group" aria-label="文章の中から消す単語を${wordSelectionRange}選択"></div><p id="wordError" class="form-error" aria-live="polite"></p><button type="button" id="retryAnalysis" class="text-button" hidden>解析をもう一度試す</button><button type="button" id="editMemory" class="text-button">入力を修正する</button>`,
     preview:`<div class="postcard-wrap"><canvas id="postcardCanvas" width="1749" height="1182" role="img" aria-label="入力した思い出を反映したポストカード"></canvas><p id="postcardStatus" class="postcard-status" role="status">ポストカードを用意しています…</p><button type="button" id="postcardRetry" class="postcard-retry" hidden>もう一度読み込む</button></div><p id="postcardText" class="visually-hidden"></p><div class="card-tools"><button id="editWords" class="text-button" type="button">言葉を選び直す</button></div>`,
     outro:`<div class="receive-instructions"><p>あなたの思い出が誰かに届きました</p><p>メッセージ</p></div><p class="received-note">思い出をのせてくれて、ありがとう。<br>また、次の旅で会いましょう。</p><p id="arRegistrationError" class="form-error" role="alert" hidden></p>`,
-    closing:`<div id="receivedPostcardWrap" class="postcard-wrap received-postcard" hidden>
-      <canvas id="receivedPostcard" width="1749" height="1182" role="img" aria-label="受け取った思い出のポストカード"></canvas>
-      </div><p id="receivedPostcardStatus" class="received-postcard-status" role="status"></p>
-      <button type="button" id="receivedPostcardRetry" class="text-button received-postcard-retry" hidden>もう一度読み込む</button>
+    closing:`<div id="receivedPostcardWrap" class="postcard-wrap received-postcard" hidden></div>
+      <p id="receivedPostcardStatus" class="received-postcard-status" role="status"></p>
       <p id="closingMessage" class="closing-message"></p>`
   };
   for(let i=0;i<flow.length;i++){
@@ -417,45 +415,34 @@
       recipientUsername:receipt.recipientUsername, receivedAt:receipt.receivedAt
     };
   }
+  async function prepareReceivedPostcard(receipt){
+    const renderer=window.MemoRailPostcard;
+    const [record,assets]=await Promise.all([
+      window.MemoRailLocalFiles.readMemory(receipt.sourceMemoryId),renderer.load()
+    ]);
+    const canvas=document.createElement('canvas');
+    canvas.id='receivedPostcard';
+    canvas.setAttribute('role','img');
+    renderer.draw(canvas,receivedPostcardData(record,receipt),assets,words.characters);
+    const png=await new Promise((resolve,reject)=>{
+      canvas.toBlob(blob=>{
+        if(blob?.size)resolve(blob);
+        else reject(new Error('印刷用PNGの生成に失敗しました。'));
+      },'image/png');
+    });
+    return {canvas,png};
+  }
   function renderReceivedPostcard(step){
     document.getElementById('closingMessage').textContent=step.text;
-    const status=document.getElementById('receivedPostcardStatus');
-    if(!previewAR?.receipt){
+    const canvas=previewAR?.receipt?.canvas;
+    if(!canvas){
       document.getElementById('experienceTitle').textContent='旅の終わり';
-      status.textContent='今回は受け取れる思い出がありませんでした。';
+      document.getElementById('receivedPostcardStatus').textContent='今回は受け取れる思い出がありませんでした。';
       return;
     }
-    const receipt={...previewAR.receipt,receivedAt:new Date().toISOString()};
-    const canvas=document.getElementById('receivedPostcard');
     const wrap=document.getElementById('receivedPostcardWrap');
-    const retry=document.getElementById('receivedPostcardRetry');
-    const version=renderId;
-    const renderer=window.MemoRailPostcard;
-    async function render(){
-      retry.disabled=true;
-      status.setAttribute('role','status');
-      status.textContent='受け取った思い出を読み込んでいます…';
-      try{
-        const [record,assets]=await Promise.all([
-          window.MemoRailLocalFiles.readMemory(receipt.sourceMemoryId),renderer.load()
-        ]);
-        if(version!==renderId||!canvas.isConnected)return;
-        renderer.draw(canvas,receivedPostcardData(record,receipt),assets,words.characters);
-        wrap.hidden=false;
-        status.textContent='';
-        if(document.activeElement===retry)document.getElementById('experienceConfirm').focus({preventScroll:true});
-        retry.hidden=true;
-      }catch(error){
-        if(version!==renderId||!canvas.isConnected)return;
-        console.warn('Received postcard could not be displayed.',error);
-        status.setAttribute('role','alert');
-        status.textContent='受け取った思い出を表示できませんでした。';
-        retry.hidden=false;
-        retry.disabled=false;
-      }
-    }
-    retry.addEventListener('click',render);
-    render();
+    wrap.replaceChildren(canvas);
+    wrap.hidden=false;
   }
   // This screen never presents normal progress or a saved-folder name.
   // Only an actual failure needs an explicit recovery action.
@@ -515,18 +502,28 @@
           window.MemoRailARGenerator.createRecord(data.memory,data.id,data.result),data.similarity
         );
       }
-      await local.save(data.result,data.id,data.record);
       const match=data.record.similarMemory;
       if(match?.status==='selected'){
-        data.receipt={sourceMemoryId:match.memoryId,recipientUsername:data.record.username};
+        data.receipt??={
+          sourceMemoryId:match.memoryId,
+          recipientUsername:data.record.username,
+          receivedAt:new Date().toISOString()
+        };
+        if(!data.receipt.png){
+          Object.assign(data.receipt,await prepareReceivedPostcard(data.receipt));
+        }
       }
+      await local.save(data.result,data.id,data.record,data.receipt?.png);
       data.saved=true;
       world.dataset.arState='saved';
-      // Release the captured data only after all four files are saved.
+      // Keep the exact canvas used to produce the print PNG for the closing screen.
+      if(data.receipt)delete data.receipt.png;
       data.canvas=null;data.body=null;data.memory=null;data.result=null;data.record=null;data.similarity=null;
     }catch(error){
       // A collision never overwrites the existing directory; retry with a new ID.
-      if(error?.code==='MEMORY_ID_COLLISION'){data.id=null;data.record=null;data.similarity=null;}
+      if(error?.code==='MEMORY_ID_COLLISION'){
+        data.id=null;data.record=null;data.similarity=null;data.receipt=null;
+      }
       data.error=error;
       world.dataset.arState='error';
       console.error('Memory/AR data generation or storage failed.',error);

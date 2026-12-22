@@ -72,15 +72,16 @@
     const saved=await handle.getFile();
     if(saved.size!==blob.size)throw new Error('保存されたデータの容量が一致しません。');
   }
-  async function save(result,id,record){
+  async function save(result,id,record,receivedPostcard){
     if(!ready||!output)throw new Error('保存先のフォルダが選択されていません。');
     if(!memoryIdPattern.test(id)||record?.id!==id)throw new Error('思い出の保存IDが正しくありません。');
     const files=[
       ['postcard.png',result.postcard],
       ['marker.mind',result.mind],
-      ['overlay.png',result.overlay],
-      ['memory.json',new Blob([JSON.stringify(record,null,2)+'\n'],{type:'application/json;charset=utf-8'})]
+      ['overlay.png',result.overlay]
     ];
+    if(receivedPostcard!==undefined)files.push(['received-postcard.png',receivedPostcard]);
+    files.push(['memory.json',new Blob([JSON.stringify(record,null,2)+'\n'],{type:'application/json;charset=utf-8'})]);
     if(files.some(([,blob])=>!(blob instanceof Blob)||!blob.size))throw new Error('保存するデータがありません。');
     // Never overwrite a memory from a previous experience. Only a failed
     // attempt owned by this session can reuse its directory for retry.
@@ -94,8 +95,7 @@
     const folder=await output.getDirectoryHandle(id,{create:true});
     unfinished.add(id);
     try{
-      // The JSON is the final file: a record is complete only when all
-      // four files are present and their writes have succeeded.
+      // Write the JSON after all images and AR data to mark a complete registration.
       // Clear any JSON left by an interrupted cleanup before retrying.
       try{await folder.removeEntry('memory.json');}catch(error){if(error?.name!=='NotFoundError')throw error;}
       for(const [name,blob] of files)await writeFile(folder,name,blob);
