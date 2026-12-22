@@ -423,14 +423,10 @@
     const canvas=document.createElement('canvas');
     canvas.id='receivedPostcard';
     canvas.setAttribute('role','img');
-    renderer.draw(canvas,receivedPostcardData(record,receipt),assets,words.characters);
-    const png=await new Promise((resolve,reject)=>{
-      canvas.toBlob(blob=>{
-        if(blob?.size)resolve(blob);
-        else reject(new Error('印刷用PNGの生成に失敗しました。'));
-      },'image/png');
-    });
-    return {canvas,png};
+    const {body}=renderer.draw(canvas,receivedPostcardData(record,receipt),assets,words.characters);
+    window.MemoRailIssue.drawQr(canvas,assets.clean,receipt.card.url);
+    const issued=await window.MemoRailARGenerator.generate(canvas,body);
+    return {canvas,png:issued.postcard,mind:issued.mind,overlay:issued.overlay};
   }
   function renderReceivedPostcard(step){
     document.getElementById('closingMessage').textContent=step.text;
@@ -458,7 +454,9 @@
     error.textContent=failed
       ? (previewAR.error.code==='MEMORY_SIMILARITY'
         ? '類似する思い出の選出を完了できませんでした。更新ファイルと保存先を確認し、もう一度お試しください。'
-        : '登録を完了できませんでした。もう一度お試しください。')
+        : previewAR.error.code==='MEMORY_PUBLICATION'
+          ? previewAR.error.message
+          : '登録を完了できませんでした。もう一度お試しください。')
       : '';
   }
   function afterDeparturePaint(){
@@ -507,11 +505,33 @@
         data.receipt??={
           sourceMemoryId:match.memoryId,
           recipientUsername:data.record.username,
-          receivedAt:new Date().toISOString()
+          receivedAt:new Date().toISOString(),
+          card:window.MemoRailIssue.newCard()
         };
         if(!data.receipt.png){
           Object.assign(data.receipt,await prepareReceivedPostcard(data.receipt));
         }
+        if(!data.receipt.published){
+          try{
+            await window.MemoRailIssue.upload(data.receipt.card,data.receipt.mind,data.receipt.overlay);
+          }catch(error){
+            const failure=new Error(error.name==='TypeError'||error.name==='TimeoutError'
+              ? 'AR用データの配信先に接続できません。通信状況を確認してもう一度お試しください。'
+              : error.message,{cause:error});
+            failure.code='MEMORY_PUBLICATION';
+            throw failure;
+          }
+          data.receipt.published=true;
+          delete data.receipt.mind;
+          delete data.receipt.overlay;
+        }
+        data.record.receivedPostcard={
+          file:'received-postcard.png',
+          sourceMemoryId:match.memoryId,
+          recipientUsername:data.receipt.recipientUsername,
+          receivedAt:data.receipt.receivedAt,
+          ar:{id:data.receipt.card.id,url:data.receipt.card.url}
+        };
       }
       await local.save(data.result,data.id,data.record,data.receipt?.png);
       data.saved=true;

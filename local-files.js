@@ -34,6 +34,13 @@
       status.textContent='対応ブラウザ（Chrome または Microsoft Edge）で index.html を開いてください。';return;
     }
     try{
+      root.MemoRailIssue.configure(document.getElementById('arIssueKey').value);
+    }catch(error){
+      status.textContent=error.message;
+      document.getElementById('arIssueKey').focus();
+      return;
+    }
+    try{
       // The picker must be invoked directly by the click, before any await.
       const selected=await root.showDirectoryPicker({mode:'readwrite',id:'memorail-study'});
       button.disabled=true;status.textContent='フォルダを確認しています…';
@@ -46,7 +53,9 @@
         font(selected,'MemoRail Kinkakuji','fonts/Kinkakuji-Normal.woff2','local("Kinkakuji-Normal")'),
         font(selected,'Cutive Mono','fonts/cutive-mono-latin-400-normal.woff')
       ]);
-      directory=selected;output=destination;ready=true;dialog.close();
+      directory=selected;output=destination;ready=true;
+      document.getElementById('arIssueKey').value='';
+      dialog.close();
     }catch(error){
       console.warn('Local folder setup failed:',error?.name);
       status.textContent=error?.name==='AbortError'?'フォルダ選択がキャンセルされました。もう一度選択してください。':'MemoRail本体のフォルダを選び、読み書きを許可してください。更新ファイルと保存先も確認してください。';
