@@ -86,9 +86,14 @@
   }
   function normalize(state){return state.worldX/(state.height/1080);}
   function closeDialog(){if(dialog.open)dialog.close();currentView='';renderId++;}
-  function start(){if(phase!=='start'||startReveal||!window.MemoRailLocalFiles.isReady||!engine.start())return;startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');}
+  function start(){
+    if(phase!=='start'||startReveal||!window.MemoRailLocalFiles.isReady||!engine.start())return;
+    window.MemoRailTrainAudio?.activate();
+    startScreen.hidden=true;index=0;stepAnchor=normalize(engine.state());showCheckpoint(0,true);setPhase('travel');
+  }
   function reset(){
     if(arGenerationBusy)return;
+    window.MemoRailTrainAudio?.stop();
     previewAR=null;
     delete world.dataset.arState;
     closingTransition?.cancel();
@@ -139,6 +144,7 @@
   }
   function playClosingVideo() {
     if (phase !== 'panel') return;
+    window.MemoRailTrainAudio?.activate();
     setPhase('closing-transition');
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350;
     const animation = dialog.animate([{opacity: 1}, {opacity: 0}], {
@@ -642,7 +648,17 @@
   dialog.addEventListener('cancel',event=>event.preventDefault());
   closingVideo.addEventListener('ended',showClosingMessage);
   closingVideo.addEventListener('error',showClosingMessage);
+  function closingTrainSpeedRatio() {
+    if (closingVideo.paused || closingVideo.ended || closingVideo.readyState < 3) return 0;
+    // last_fade.mp4: the train approaches, then reaches the platform at 3.84s.
+    const approachStart = 0.65, brakeStart = 2.9, stoppedAt = 3.84;
+    const elapsed = closingVideo.currentTime;
+    const approach = (elapsed - approachStart) / (brakeStart - approachStart);
+    const braking = (stoppedAt - elapsed) / (stoppedAt - brakeStart);
+    return 0.64 * Math.max(0, Math.min(approach, braking));
+  }
   window.MemoRailExperience=Object.freeze({
+    get closingTrainSpeedRatio(){return closingTrainSpeedRatio();},
     get phase(){return phase;},
     get departureTarget(){return phase==='travel'&&flow[index]?.view==='outro'?stopTarget:null;},
     start,reset,update,updateTravelMarker,depart

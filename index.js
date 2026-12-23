@@ -81,9 +81,16 @@ function updateTrainBounce(dt) {
   trainBounceStrength +=
     (targetStrength - trainBounceStrength) * Math.min(1, 0.12 * dt);
 
+  const previousBounceTime = trainBounceTime;
   if (speedRatio > 0.01) {
     trainBounceTime += dt * (1000 / 60);
   }
+
+  // Share the lead car's highest point with the rail-joint sound.
+  const peakTime = trainBouncePeriod * trainBounceActiveRatio / 2;
+  const reachedLeadPeak =
+    Math.floor((trainBounceTime - peakTime) / trainBouncePeriod) >
+    Math.floor((previousBounceTime - peakTime) / trainBouncePeriod);
 
   for (const image of trainCars) {
     const order = Number(image.dataset.bounceOrder);
@@ -104,6 +111,7 @@ function updateTrainBounce(dt) {
       image.renderedBounceY = roundedOffset;
     }
   }
+  return reachedLeadPeak;
 }
 
 // ========================================
@@ -804,13 +812,18 @@ function animate(now) {
   }
   updateTrain(dt);
   window.MemoRailStartSilhouette?.moveNight?.(worldX, layout.height / 1080);
-  updateTrainBounce(dt);
+  const reachedLeadPeak = updateTrainBounce(dt);
   updateSmoke(now, dt);
   updateBackground();
   spawnNewSleepers(now);
   updateSleepers(now);
   updateParticles(dt);
   updateJourneyUI(now);
+  const journey = window.MemoRailExperience;
+  const isArrivalVideo = journey?.phase === "closing-video";
+  const audioSpeed = isArrivalVideo ? journey.closingTrainSpeedRatio : Math.abs(currentSpeed) / maxSpeed;
+  window.MemoRailTrainAudio?.setSpeed(audioSpeed, isArrivalVideo);
+  if (reachedLeadPeak && !isArrivalVideo) window.MemoRailTrainAudio?.playRailJoint();
   window.MemoRailExperience?.updateTravelMarker?.(worldX + trainX, layout.height);
 
   requestAnimationFrame(animate);
