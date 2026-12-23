@@ -2,25 +2,132 @@
   'use strict';
 
   const origin='https://memorail-postcard-ar.kit-kudoken-7479.chatgpt.site';
-  const operatorPath='/operator';
-  const keyPattern=/^[A-Za-z0-9_-]{43}$/;
+  const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
   const paper={x:1469,y:947,width:139,height:140};
   const qr={x:1474,y:956,size:120};
-  const keyField=document.getElementById('arIssueKey');
-  let issueKey='';
-  try{if(keyField)keyField.value=sessionStorage.getItem('memorail.ar.issuance')||'';}catch{}
+  const link=document.getElementById('arPairLink');
+  const status=document.getElementById('arPairStatus');
+  const chooseFolder=document.getElementById('localChooseFolder');
+  const storageKey='ar-registration';
+  const authorizationScheme='MemoRail-Registered-PC';
+  let database;
+  let approving=false;
+  let token='';
+  let challenge='';
+  let deadline=0;
+  let timer;
+  let approved=false;
 
-  function configure(value){
-    issueKey=String(value||'').trim();
-    if(!keyPattern.test(issueKey))throw new Error('発行キーを確認してください。');
-    try{sessionStorage.setItem('memorail.ar.issuance',issueKey);}catch{}
+  function randomId(byteCount){
+    const bytes=crypto.getRandomValues(new Uint8Array(byteCount));
+    return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
   }
 
   function newCard(){
-    const bytes=crypto.getRandomValues(new Uint8Array(16));
-    const id=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+    const id=randomId(16);
     return {id,url:`${origin}/v/${id}`};
   }
+
+  function openDatabase(){
+    if(!database){
+      database=new Promise((resolve,reject)=>{
+        const request=indexedDB.open('MemoRail-exhibition',1);
+        request.onupgradeneeded=()=>request.result.createObjectStore('device');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      }).catch(error=>{database=null;throw error;});
+    }
+    return database;
+  }
+
+  async function accessDevice(mode,value){
+    const db=await openDatabase();
+    return new Promise((resolve,reject)=>{
+      const transaction=db.transaction('device',mode);
+      const store=transaction.objectStore('device');
+      const request=mode==='readonly'?store.get(storageKey):store.put(value,storageKey);
+      transaction.oncomplete=()=>resolve(request.result);
+      transaction.onerror=transaction.onabort=()=>reject(transaction.error||request.error);
+    });
+  }
+
+  function showApproved(stored){
+    clearTimeout(timer);
+    approved=true;
+    status.textContent=stored
+      ? 'この展示PCは登録済みです。フォルダを選択できます。'
+      : '認証しました。このブラウザに設定を保存できなかったため、次回の起動時は再認証が必要です。';
+    link.hidden=true;
+    chooseFolder.disabled=false;
+  }
+
+  async function checkApproval(){
+    const response=await fetch(`${origin}/api/pairing`,{
+      credentials:'omit',
+      headers:{Authorization:`${authorizationScheme} ${token}`},
+      signal:AbortSignal.timeout(7000)
+    });
+    if(response.status!==204&&response.status!==202)throw new Error('Could not check device registration.');
+    return response.status===204;
+  }
+
+  async function prepareApproval(prefix=''){
+    clearTimeout(timer);
+    approved=false;
+    chooseFolder.disabled=true;
+    link.hidden=true;
+    token=randomId(32);
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
+    challenge=Array.from(hash,byte=>byte.toString(16).padStart(2,'0')).join('');
+    link.href=`${origin}/operator/register?ref=${challenge}`;
+    status.textContent=`${prefix}確認番号 ${challenge.slice(0,6).toUpperCase()}。認証ページで番号を確認してください。`;
+    link.hidden=false;
+  }
+
+  async function waitForApproval(){
+    if(approving||approved)return;
+    approving=true;
+    try{
+      if(await checkApproval()){
+        let stored=false;
+        try{
+          await accessDevice('readwrite',token);
+          stored=true;
+        }catch{}
+        showApproved(stored);
+        return;
+      }
+    }catch{}finally{approving=false;}
+    if(Date.now()>=deadline){
+      await prepareApproval('認証が確認できませんでした。もう一度お試しください。');
+      return;
+    }
+    timer=setTimeout(waitForApproval,2000);
+  }
+
+  link.addEventListener('click',()=>{
+    clearTimeout(timer);
+    deadline=Date.now()+5*60*1000;
+    status.textContent=`認証を待っています。確認番号 ${challenge.slice(0,6).toUpperCase()}`;
+    timer=setTimeout(waitForApproval,1000);
+  });
+
+  async function initializeApproval(){
+    try{token=await accessDevice('readonly');}catch{}
+    if(tokenPattern.test(token||'')){
+      try{
+        if(await checkApproval()){showApproved(true);return;}
+      }catch{
+        status.textContent='登録の確認先に接続できません。通信を確認してMemoRailを再読み込みしてください。';
+        return;
+      }
+    }
+    await prepareApproval();
+  }
+
+  initializeApproval().catch(()=>{
+    status.textContent='このブラウザでは認証を準備できませんでした。ChromeまたはEdgeで開き直してください。';
+  });
 
   function blendPaper(ctx,template){
     const tile=document.createElement('canvas');
@@ -73,20 +180,20 @@
   }
 
   async function upload(card,mind,overlay){
-    if(!keyPattern.test(issueKey))throw new Error('フォルダ選択画面で発行キーを設定してください。');
+    if(!approved)throw new Error('展示PCの認証を完了してください。');
     const payload=new FormData();
     payload.set('marker',mind,'marker.mind');
     payload.set('overlay',overlay,'overlay.png');
     const response=await fetch(`${origin}/api/cards/${card.id}`,{
       method:'PUT',body:payload,credentials:'omit',
-      headers:{Authorization:`Bearer ${issueKey}`},
+      headers:{Authorization:`${authorizationScheme} ${token}`},
       signal:AbortSignal.timeout(30000)
     });
     if(!response.ok){
-      if(response.status===401||response.status===403)throw new Error('発行キーが正しいか確認してください。');
+      if(response.status===401||response.status===403)throw new Error('展示PCの登録を確認できません。MemoRailを開き直して認証してください。');
       throw new Error('AR用データを配信できませんでした。通信状況を確認してください。');
     }
   }
 
-  root.MemoRailIssue=Object.freeze({operatorUrl:origin+operatorPath,configure,newCard,drawQr,upload});
+  root.MemoRailIssue=Object.freeze({get isAuthorized(){return approved;},newCard,drawQr,upload});
 })(window);

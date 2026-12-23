@@ -33,11 +33,8 @@
     if(typeof root.showDirectoryPicker!=='function'){
       status.textContent='対応ブラウザ（Chrome または Microsoft Edge）で index.html を開いてください。';return;
     }
-    try{
-      root.MemoRailIssue.configure(document.getElementById('arIssueKey').value);
-    }catch(error){
-      status.textContent=error.message;
-      document.getElementById('arIssueKey').focus();
+    if(!root.MemoRailIssue?.isAuthorized){
+      status.textContent='展示PCを認証してからフォルダを選択してください。';
       return;
     }
     try{
@@ -54,7 +51,6 @@
         font(selected,'Cutive Mono','fonts/cutive-mono-latin-400-normal.woff')
       ]);
       directory=selected;output=destination;ready=true;
-      document.getElementById('arIssueKey').value='';
       dialog.close();
     }catch(error){
       console.warn('Local folder setup failed:',error?.name);
