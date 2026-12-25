@@ -15,7 +15,7 @@ window.MEMORAIL_JOURNEY = {
     view:'closing',
     video:'./images/last_fade.mp4',
     title:'だれかの思い出が届きました',
-    text:'MemoRailをご体験いただき、ありがとうございます',
+    text:'印刷された思い出を受け取ってください',
     confirmLabel:'スタート画面へ戻る'
   },
   // 現段階は架空の体験用サンプル。登録日時も確認用の架空データです。入力内容を外部に送信しません。
